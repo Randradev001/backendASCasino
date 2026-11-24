@@ -69,7 +69,7 @@ const getUsers = async (pool, login, empCod) => {
       SELECT UE.GECODEMP, U.UsuLogin, U.Usunom, U.UsuClave, U.UsuCorreo, U.UsuCargo,
              U.UsuNseg, UE.UsuEstado, UE.UsuPerfil, UE.UsuTipo, RTRIM(E.EmpNom) AS EmpNom
       FROM USUARIOS U
-      INNER JOIN SEGUSUEMP UE ON UE.UsuLogin=U.UsuLogin
+      INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.UsuLogin=U.UsuLogin
       INNER JOIN DEFEMP E ON E.EmpCod=UE.GECODEMP
       WHERE RTRIM(U.UsuLogin) = @login
         ${whereCompany}
@@ -87,7 +87,7 @@ const getUsersByRut = async (pool, rutNumber, empCod) => {
            U.UsuCorreo, U.UsuCargo, U.UsuNseg, UE.UsuEstado, UE.UsuPerfil, UE.UsuTipo,
            RTRIM(E.EmpNom) AS EmpNom
     FROM USUARIOS U
-    INNER JOIN SEGUSUEMP UE ON UE.UsuLogin=U.UsuLogin
+    INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.UsuLogin=U.UsuLogin
     INNER JOIN DEFEMP E ON E.EmpCod=UE.GECODEMP
     WHERE U.UsuRut=@rutNumber
       ${whereCompany}
@@ -105,11 +105,12 @@ const getRoles = async (pool, empCod, login) => {
 
 const verifyCredentials = async (pool, user, password) => {
   const credential = await pool.request()
+    .input('empCod', sql.Int, Number(user.GECODEMP))
     .input('login', sql.VarChar(10), clean(user.UsuLogin))
     .query(`
       SELECT PasswordSalt, PasswordHash
       FROM SEGUSUCRED
-      WHERE UsuLogin = @login
+      WHERE GECODEMP=@empCod AND UsuLogin = @login
     `);
 
   if (credential.recordset[0]) {
@@ -121,12 +122,13 @@ const verifyCredentials = async (pool, user, password) => {
 
   const modern = await hashPassword(password);
   await pool.request()
+    .input('empCod', sql.Int, Number(user.GECODEMP))
     .input('login', sql.VarChar(10), clean(user.UsuLogin))
     .input('salt', sql.VarChar(64), modern.salt)
     .input('hash', sql.VarChar(256), modern.hash)
     .query(`
-      INSERT INTO SEGUSUCRED (UsuLogin, PasswordSalt, PasswordHash, MigradoDesdeGX, FechaCambio)
-      VALUES (@login, @salt, @hash, 1, SYSUTCDATETIME())
+      INSERT INTO SEGUSUCRED (GECODEMP, UsuLogin, PasswordSalt, PasswordHash, MigradoDesdeGX, FechaCambio)
+      VALUES (@empCod, @login, @salt, @hash, 1, SYSUTCDATETIME())
     `);
   return true;
 };
@@ -232,7 +234,7 @@ const login = async ({ email, password, empCod, remember = false }) => {
     SELECT UE.GECODEMP, U.UsuLogin, U.Usunom, U.UsuClave, U.UsuCorreo, U.UsuCargo,
            U.UsuNseg, UE.UsuEstado, UE.UsuPerfil, UE.UsuTipo, RTRIM(E.EmpNom) AS EmpNom
     FROM USUARIOS U
-    INNER JOIN SEGUSUEMP UE ON UE.UsuLogin=U.UsuLogin
+    INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.UsuLogin=U.UsuLogin
     INNER JOIN DEFEMP E ON E.EmpCod=UE.GECODEMP
     WHERE LOWER(LTRIM(RTRIM(U.UsuCorreo)))=LOWER(@correo)
   `);
@@ -287,7 +289,7 @@ const getSession = async (token) => {
              U.Usunom, U.UsuCorreo, U.UsuCargo, U.UsuNseg,
              UE.UsuEstado, UE.UsuPerfil, UE.UsuTipo, E.EmpNom
       FROM SEGSESION S
-      INNER JOIN USUARIOS U ON U.UsuLogin=S.UsuLogin
+      INNER JOIN USUARIOS U ON U.GECODEMP=S.EmpCod AND U.UsuLogin=S.UsuLogin
       INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=S.EmpCod AND UE.UsuLogin=S.UsuLogin
       LEFT JOIN DEFEMP E ON E.EmpCod=S.EmpCod
       WHERE S.TokenHash = @tokenHash AND S.Revocada = 0 AND S.FechaExpiracion > SYSUTCDATETIME()
@@ -332,13 +334,14 @@ const changePassword = async (loginName, empCod, currentPassword, newPassword) =
   }
   const modern = await hashPassword(String(newPassword));
   await pool.request()
+    .input('empCod', sql.Int, empCod)
     .input('login', sql.VarChar(10), loginName)
     .input('salt', sql.VarChar(64), modern.salt)
     .input('hash', sql.VarChar(256), modern.hash)
     .query(`
       UPDATE SEGUSUCRED
       SET PasswordSalt=@salt, PasswordHash=@hash, MigradoDesdeGX=0, FechaCambio=SYSUTCDATETIME()
-      WHERE UsuLogin=@login
+      WHERE GECODEMP=@empCod AND UsuLogin=@login
     `);
 };
 

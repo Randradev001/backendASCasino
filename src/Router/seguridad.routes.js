@@ -3,7 +3,7 @@ const SeguridadController = require('../controllers/seguridadController');
 const SeguridadCatalogosController = require('../controllers/seguridadCatalogosController');
 const SeguridadResumenController = require('../controllers/seguridadResumenController');
 const authContext = require('../middleware/authContext');
-const { requireSecurityAdmin, verifyPermission } = require('../middleware/securityAuthorization');
+const { requirePermission, requireSecurityAdmin, verifyPermission } = require('../middleware/securityAuthorization');
 const { rateLimit } = require('express-rate-limit');
 
 const positiveNumber = (value, fallback) => {
@@ -26,6 +26,13 @@ router.post('/logout', SeguridadController.logout);
 router.put('/password', authContext, SeguridadController.changePassword);
 router.post('/verificar-acceso', authContext, verifyPermission);
 router.get('/resumen', authContext, requireSecurityAdmin, SeguridadResumenController.summary);
+
+const companyCrudPermission = { sistema: 1, modulo: 1, programa: 1 };
+router.get('/catalogos/empresas', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.list);
+router.post('/catalogos/empresas/insert', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.insert);
+router.put('/catalogos/empresas/update', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.update);
+router.patch('/catalogos/empresas/update', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.update);
+router.delete('/catalogos/empresas/delete', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.remove);
 
 router.use('/catalogos', authContext, requireSecurityAdmin);
 router.get('/catalogos', SeguridadCatalogosController.metadata);

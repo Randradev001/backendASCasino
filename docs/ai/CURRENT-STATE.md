@@ -47,8 +47,8 @@ hosts privados durante desarrollo, pero en producción exige la lista `CORS_ORIG
 | Área | Estado | Entrada principal |
 | --- | --- | --- |
 | Autenticación y sesión | Implementada | `/login` |
-| Inicio con correo y clave | Implementado; `UsuLogin` sigue como identidad interna | `POST /seguridad/login` |
-| Administración de Seguridad | Implementada para `ADMINFULL` | `/seguridad/*` |
+| Inicio con correo y clave | Implementado; `(GECODEMP, UsuLogin)` es la identidad interna | `POST /seguridad/login` |
+| Administración de Seguridad | Implementada para `ADMINFULL`; Empresas también por permiso 1/1/1 | `/seguridad/*` |
 | Ficha y búsqueda de Personas | Implementada | `/personas` |
 | Dashboard ejecutivo principal | Implementado | `/dashboard/default` |
 | Crear solicitud Casino | Implementado | `/casino/pedidos/nuevo` |
@@ -85,6 +85,8 @@ ejecutivo`. El menú dinámico autorizado agrega:
 - Evaluación visual de pedidos entregados y control de pago automático/manual auditado.
 - Estado de correos para `ADMINFULL`, con cola transaccional, historial de intentos,
   reintento manual y procesador Resend configurable.
+- CRUD de Empresas sobre `G_Emp` disponible en `/seguridad/empresas`, protegido
+  exclusivamente por el programa 1/1/1; no requiere permisos sobre tablas relacionadas.
 
 ## Contratos de pedido
 
@@ -140,6 +142,7 @@ deben convertirse en constantes:
 | Personas y ubicación | `FPPersonas`, `FPDivision`, `FPDivisionSub`, `FPCenCos` |
 | Correlativo | `MACorrelativos` |
 | Seguridad | `USUARIOS`, `SEGUSUEMP`, `ASIGSIST`, `ASIG`, `ASIGPROG`, `ASIGPROG1` |
+| Empresas | `G_Emp` y vista de compatibilidad `DEFEMP` |
 | Roles | `UROLES`, `URolesPorUser` |
 | Sesiones y credenciales | `SEGSESION`, `SEGUSUCRED` |
 

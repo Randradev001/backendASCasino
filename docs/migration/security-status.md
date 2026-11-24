@@ -2,9 +2,10 @@
 
 ## Base evaluada
 
-La implementacion esta alineada con la base CONEX original. `USUARIOS` conserva
-su llave global, `DEFEMP` es la raiz de empresa, `SEGUSUEMP` agrega el alcance
-multiempresa y las tablas `ASIG*` mantienen los permisos historicos. Para
+La implementacion esta alineada con la base CONEX original. `USUARIOS` usa ahora
+la clave compuesta `(GECODEMP, UsuLogin)` para conservar el alcance multiempresa,
+`DEFEMP` es la raiz de empresa, `SEGUSUEMP` mantiene el estado de la relacion y
+las tablas `ASIG*` mantienen los permisos historicos. Para
 preparar otra copia se ejecuta
 `database/20260728_CONEX_original_homologacion.sql`.
 

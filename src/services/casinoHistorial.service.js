@@ -187,7 +187,7 @@ const getOrderDetail = async (numberValue, context) => {
     LEFT JOIN SSP06MADestinosPlanta DE ON DE.GECODEMP=P.GECODEMP AND DE.DESTICod=P.DESTICod
     LEFT JOIN SSP06MAMotivoPedidos M ON M.GECODEMP=P.GECODEMP AND M.Mot6Cod=P.Mot6Cod
     LEFT JOIN SSP06OPEvalPedidoCasino E ON E.GECODEMP=P.GECODEMP AND E.EVPedCod=1 AND E.PEDNumero=P.PEDNumero
-    LEFT JOIN USUARIOS U ON RTRIM(U.UsuLogin)=@login
+    LEFT JOIN USUARIOS U ON U.GECODEMP=@empCod AND RTRIM(U.UsuLogin)=@login
     WHERE P.GECODEMP=@empCod AND P.PEDNumero=@orderNumber;
 
     SELECT D.PRODCodigo,RTRIM(ISNULL(PR.ProdNombre,'Producto sin nombre')) ProductName,

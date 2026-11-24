@@ -10,8 +10,8 @@ const getSummary = async (context) => {
       SUM(CASE WHEN UE.UsuEstado=1 AND U.UsuEstado=1 THEN 1 ELSE 0 END) AS ActiveUsers,
       SUM(CASE WHEN C.UsuLogin IS NOT NULL THEN 1 ELSE 0 END) AS ModernCredentials
     FROM USUARIOS U
-    INNER JOIN SEGUSUEMP UE ON UE.UsuLogin=U.UsuLogin AND UE.GECODEMP=@empCod
-    LEFT JOIN SEGUSUCRED C ON C.UsuLogin=U.UsuLogin AND NULLIF(RTRIM(C.PasswordHash),'') IS NOT NULL;
+    INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.UsuLogin=U.UsuLogin AND UE.GECODEMP=@empCod
+    LEFT JOIN SEGUSUCRED C ON C.GECODEMP=U.GECODEMP AND C.UsuLogin=U.UsuLogin AND NULLIF(RTRIM(C.PasswordHash),'') IS NOT NULL;
 
     SELECT COUNT(*) AS Roles FROM UROLES;
     SELECT COUNT(*) AS RoleAssignments FROM URolesPorUser WHERE GECODEMP=@empCod;
@@ -19,7 +19,7 @@ const getSummary = async (context) => {
 
     SELECT RTRIM(U.UsuLogin) AS UsuLogin, U.UsuNseg, RTRIM(ISNULL(R.ROLCod,'')) AS ROLCod
     FROM USUARIOS U
-    INNER JOIN SEGUSUEMP UE ON UE.UsuLogin=U.UsuLogin AND UE.GECODEMP=@empCod
+    INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.UsuLogin=U.UsuLogin AND UE.GECODEMP=@empCod
     LEFT JOIN URolesPorUser RXU ON RXU.GECODEMP=UE.GECODEMP AND RXU.UsuLogin=U.UsuLogin
     LEFT JOIN UROLES R ON R.ROLCod=RXU.ROLCod;
   `);

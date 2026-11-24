@@ -46,16 +46,16 @@ EXEC sys.sp_executesql N'
     );
 
   ;WITH Credenciales AS (
-    SELECT C.UsuLogin, C.PasswordSalt, C.PasswordHash, C.MigradoDesdeGX, C.FechaCambio,
+    SELECT U.GECODEMP, C.UsuLogin, C.PasswordSalt, C.PasswordHash, C.MigradoDesdeGX, C.FechaCambio,
       ROW_NUMBER() OVER (PARTITION BY RTRIM(C.UsuLogin) ORDER BY C.FechaCambio DESC) AS Orden
     FROM BDCONEXCO.dbo.SEGUSUCRED C
     INNER JOIN dbo.USUARIOS U ON RTRIM(U.UsuLogin)=RTRIM(C.UsuLogin)
   )
-  INSERT INTO dbo.SEGUSUCRED (UsuLogin, PasswordSalt, PasswordHash, MigradoDesdeGX, FechaCambio)
-  SELECT UsuLogin, PasswordSalt, PasswordHash, MigradoDesdeGX, FechaCambio
+  INSERT INTO dbo.SEGUSUCRED (GECODEMP, UsuLogin, PasswordSalt, PasswordHash, MigradoDesdeGX, FechaCambio)
+  SELECT GECODEMP, UsuLogin, PasswordSalt, PasswordHash, MigradoDesdeGX, FechaCambio
   FROM Credenciales C
   WHERE C.Orden=1
-    AND NOT EXISTS (SELECT 1 FROM dbo.SEGUSUCRED T WHERE T.UsuLogin=C.UsuLogin);
+    AND NOT EXISTS (SELECT 1 FROM dbo.SEGUSUCRED T WHERE T.GECODEMP=C.GECODEMP AND T.UsuLogin=C.UsuLogin);
 ';
 
 COMMIT TRANSACTION;

@@ -78,7 +78,7 @@ const getUserRoles = async (loginValue, context) => {
     .query(`
       SELECT TOP (1) RTRIM(U.UsuLogin) AS UsuLogin, RTRIM(U.Usunom) AS Usunom
       FROM USUARIOS U
-      INNER JOIN SEGUSUEMP UE ON UE.UsuLogin=U.UsuLogin
+      INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.UsuLogin=U.UsuLogin
       WHERE UE.GECODEMP=@empCod AND RTRIM(U.UsuLogin)=@login;
 
       SELECT

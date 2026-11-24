@@ -69,6 +69,7 @@ GO
 IF OBJECT_ID(N'dbo.USUARIOS', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.USUARIOS (
+    GECODEMP numeric(10,0) NOT NULL,
     UsuLogin varchar(10) NOT NULL,
     Usunom varchar(35) NOT NULL,
     UsuClave varchar(8) NULL,
@@ -79,7 +80,7 @@ BEGIN
     UsuNseg numeric(3,0) NULL,
     UsuExpira date NULL,
     usucrea varchar(10) NULL,
-    CONSTRAINT PK_USUARIOS PRIMARY KEY (UsuLogin)
+    CONSTRAINT PK_USUARIOS PRIMARY KEY (GECODEMP, UsuLogin)
   );
 END;
 GO

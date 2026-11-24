@@ -201,15 +201,16 @@ FROM (
 ) U;
 
 INSERT INTO dbo.USUARIOS (
+  GECODEMP,
   UsuLogin, UsuClave, UsuRut, UsuDV, Usunom, UsuCargo, UsuExpira, usucrea,
   UsuNseg, UsuCorreo, UsuEstado, UsuPerfil, UsuTipo
 )
 SELECT
-  U.UsuLogin, U.UsuClave, U.UsuRut, U.UsuDV, U.Usunom, U.UsuCargo, NULL, U.usucrea,
+  U.GECODEMP, U.UsuLogin, U.UsuClave, U.UsuRut, U.UsuDV, U.Usunom, U.UsuCargo, NULL, U.usucrea,
   0, U.UsuCorreo, U.UsuEstado, U.UsuPerfil, U.UsuTipo
 FROM BDADP_CASINO_SOURCE.dbo.Usuarios U
 INNER JOIN #AppLogins L ON RTRIM(L.UsuLogin)=RTRIM(U.UsuLogin)
-WHERE U.GECODEMP=1;
+  WHERE U.GECODEMP=1;
 
 INSERT INTO dbo.UROLES (ROLCod, ROLNombre, ROLFCrea, ROLUCrea)
 SELECT ROLCod, ROLNombre, ROLFCrea, ROLUCrea

@@ -261,15 +261,16 @@ FROM (
 ) U;
 
 INSERT INTO dbo.USUARIOS (
+  GECODEMP,
   UsuLogin, UsuClave, UsuRut, UsuDV, Usunom, UsuCargo, UsuExpira, usucrea,
   UsuNseg, UsuCorreo, UsuEstado, UsuPerfil, UsuTipo
 )
-SELECT U.UsuLogin, U.UsuClave, U.UsuRut, U.UsuDV, U.Usunom, U.UsuCargo,
+SELECT U.GECODEMP, U.UsuLogin, U.UsuClave, U.UsuRut, U.UsuDV, U.Usunom, U.UsuCargo,
        NULL, U.usucrea, 0, U.UsuCorreo, U.UsuEstado, U.UsuPerfil, U.UsuTipo
 FROM BDADP_PERSONAS_SOURCE.dbo.Usuarios U
 INNER JOIN #PersonasLogins L ON RTRIM(L.UsuLogin)=RTRIM(U.UsuLogin)
 WHERE U.GECODEMP=1
-  AND NOT EXISTS (SELECT 1 FROM dbo.USUARIOS T WHERE RTRIM(T.UsuLogin)=RTRIM(U.UsuLogin));
+  AND NOT EXISTS (SELECT 1 FROM dbo.USUARIOS T WHERE T.GECODEMP=U.GECODEMP AND RTRIM(T.UsuLogin)=RTRIM(U.UsuLogin));
 
 INSERT INTO dbo.UROLES (ROLCod, ROLNombre, ROLFCrea, ROLUCrea)
 SELECT S.ROLCod, S.ROLNombre, S.ROLFCrea, S.ROLUCrea

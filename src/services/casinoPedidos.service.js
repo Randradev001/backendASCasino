@@ -29,7 +29,7 @@ const loadAuthenticatedUser = async (executor, { empCod, login }) => {
     .query(`
       SELECT TOP (1) U.UsuRut, RTRIM(ISNULL(U.UsuDV,'')) UsuDV, RTRIM(ISNULL(U.Usunom,'')) Usunom
       FROM USUARIOS U
-      INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=@empCod AND RTRIM(UE.UsuLogin)=RTRIM(U.UsuLogin)
+      INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.GECODEMP=@empCod AND RTRIM(UE.UsuLogin)=RTRIM(U.UsuLogin)
       WHERE RTRIM(U.UsuLogin)=@login;
     `);
   const row = result.recordset[0];

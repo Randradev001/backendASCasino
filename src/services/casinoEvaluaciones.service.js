@@ -25,7 +25,7 @@ const evaluateOwnOrder = async (numberValue, body, context) => {
       .input('comment', sql.VarChar(200), payload.comment).input('paymentControl', sql.SmallInt, payload.evaluation === 1 ? 2 : 1);
     const result = await request.query(`
       DECLARE @rut int,@status smallint,@previous smallint;
-      SELECT @rut=U.UsuRut FROM USUARIOS U WHERE RTRIM(U.UsuLogin)=@login;
+      SELECT @rut=U.UsuRut FROM USUARIOS U WHERE U.GECODEMP=@empCod AND RTRIM(U.UsuLogin)=@login;
       SELECT @status=PedEstadoIngreso,@previous=PEDControlPago FROM SSP06OPPedidosPlanta WITH (UPDLOCK,HOLDLOCK)
       WHERE GECODEMP=@empCod AND PEDNumero=@orderNumber AND PedRutSolicita=@rut;
       IF @status IS NULL THROW 51001,'ORDER_NOT_OWNED',1;
@@ -61,7 +61,7 @@ const updateByCasino = async (numberValue, context, payload, mode) => {
     if (mode === 'payment') request.input('paymentControl', sql.SmallInt, payload.paymentControl);
     await request.query(mode === 'observation' ? `
       DECLARE @casinoId decimal(10,0),@status smallint;
-      SELECT TOP 1 @casinoId=C.CASICod FROM USUARIOS U JOIN SEGUSUEMP UE ON UE.GECODEMP=@empCod AND RTRIM(UE.UsuLogin)=RTRIM(U.UsuLogin) AND UE.UsuEstado=1
+      SELECT TOP 1 @casinoId=C.CASICod FROM USUARIOS U JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.GECODEMP=@empCod AND RTRIM(UE.UsuLogin)=RTRIM(U.UsuLogin) AND UE.UsuEstado=1
       JOIN SSP06MACasinosPlanta C ON C.GECODEMP=UE.GECODEMP AND C.CASIRut=U.UsuRut WHERE RTRIM(U.UsuLogin)=@login;
       SELECT @status=PedEstadoIngreso FROM SSP06OPPedidosPlanta WHERE GECODEMP=@empCod AND CASICod=@casinoId AND PEDNumero=@orderNumber;
       IF @status IS NULL THROW 51003,'ORDER_NOT_SCOPED',1;
@@ -71,7 +71,7 @@ const updateByCasino = async (numberValue, context, payload, mode) => {
         VALUES(@empCod,1,@orderNumber,0,'',0,GETDATE(),2,@comment,'');
     ` : `
       DECLARE @casinoId decimal(10,0),@status smallint,@previous smallint;
-      SELECT TOP 1 @casinoId=C.CASICod FROM USUARIOS U JOIN SEGUSUEMP UE ON UE.GECODEMP=@empCod AND RTRIM(UE.UsuLogin)=RTRIM(U.UsuLogin) AND UE.UsuEstado=1
+      SELECT TOP 1 @casinoId=C.CASICod FROM USUARIOS U JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.GECODEMP=@empCod AND RTRIM(UE.UsuLogin)=RTRIM(U.UsuLogin) AND UE.UsuEstado=1
       JOIN SSP06MACasinosPlanta C ON C.GECODEMP=UE.GECODEMP AND C.CASIRut=U.UsuRut WHERE RTRIM(U.UsuLogin)=@login;
       SELECT @status=PedEstadoIngreso,@previous=PEDControlPago FROM SSP06OPPedidosPlanta WITH (UPDLOCK,HOLDLOCK)
       WHERE GECODEMP=@empCod AND CASICod=@casinoId AND PEDNumero=@orderNumber;

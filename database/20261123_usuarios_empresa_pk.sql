@@ -1,0 +1,110 @@
+/*
+  Alinea Seguridad para permitir el mismo UsuLogin en distintas empresas.
+  La migracion no inventa empresa para una cuenta ambigua: si una cuenta actual
+  pertenece a mas de una empresa, se detiene para que el negocio defina como
+  duplicar sus datos y credenciales.
+*/
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+IF OBJECT_ID(N'dbo.USUARIOS', N'U') IS NULL
+  THROW 51001, 'No existe dbo.USUARIOS.', 1;
+IF OBJECT_ID(N'dbo.SEGUSUEMP', N'U') IS NULL
+  THROW 51002, 'No existe dbo.SEGUSUEMP.', 1;
+IF OBJECT_ID(N'dbo.SEGUSUCRED', N'U') IS NULL
+  THROW 51003, 'No existe dbo.SEGUSUCRED.', 1;
+
+IF COL_LENGTH(N'dbo.USUARIOS', N'GECODEMP') IS NULL
+  ALTER TABLE dbo.USUARIOS ADD GECODEMP decimal(10,0) NULL;
+IF COL_LENGTH(N'dbo.SEGUSUCRED', N'GECODEMP') IS NULL
+  ALTER TABLE dbo.SEGUSUCRED ADD GECODEMP decimal(10,0) NULL;
+GO
+
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+BEGIN TRY
+  BEGIN TRANSACTION;
+
+  IF EXISTS (
+    SELECT U.UsuLogin
+    FROM dbo.USUARIOS U
+    INNER JOIN dbo.SEGUSUEMP UE ON RTRIM(UE.UsuLogin)=RTRIM(U.UsuLogin)
+    GROUP BY U.UsuLogin
+    HAVING COUNT(DISTINCT UE.GECODEMP) > 1
+  )
+    THROW 51004, 'Hay usuarios asociados a mas de una empresa; se requiere duplicar sus filas antes de formar la PK compuesta.', 1;
+
+  UPDATE U
+  SET GECODEMP = M.GECODEMP
+  FROM dbo.USUARIOS U
+  INNER JOIN (
+    SELECT UsuLogin, MIN(GECODEMP) AS GECODEMP
+    FROM dbo.SEGUSUEMP
+    GROUP BY UsuLogin
+    HAVING COUNT(DISTINCT GECODEMP)=1
+  ) M ON RTRIM(M.UsuLogin)=RTRIM(U.UsuLogin)
+  WHERE U.GECODEMP IS NULL;
+
+  IF EXISTS (SELECT 1 FROM dbo.USUARIOS WHERE GECODEMP IS NULL)
+    THROW 51005, 'No se pudo determinar GECODEMP para todas las filas de USUARIOS.', 1;
+
+  IF EXISTS (
+    SELECT GECODEMP, RTRIM(UsuLogin)
+    FROM dbo.USUARIOS
+    GROUP BY GECODEMP, RTRIM(UsuLogin)
+    HAVING COUNT(*) > 1
+  )
+    THROW 51006, 'Existen filas duplicadas para la futura PK (GECODEMP, UsuLogin).', 1;
+
+  UPDATE C
+  SET GECODEMP = U.GECODEMP
+  FROM dbo.SEGUSUCRED C
+  INNER JOIN dbo.USUARIOS U ON RTRIM(U.UsuLogin)=RTRIM(C.UsuLogin)
+  WHERE C.GECODEMP IS NULL;
+
+  IF EXISTS (SELECT 1 FROM dbo.SEGUSUCRED WHERE GECODEMP IS NULL)
+    THROW 51007, 'No se pudo determinar GECODEMP para todas las credenciales.', 1;
+
+  IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_SEGUSUEMP_USUARIOS')
+    ALTER TABLE dbo.SEGUSUEMP DROP CONSTRAINT FK_SEGUSUEMP_USUARIOS;
+  IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_SEGUSUCRED_USUARIOS')
+    ALTER TABLE dbo.SEGUSUCRED DROP CONSTRAINT FK_SEGUSUCRED_USUARIOS;
+
+  IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name=N'PK_USUARIOS')
+    ALTER TABLE dbo.USUARIOS DROP CONSTRAINT PK_USUARIOS;
+  IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name=N'PK_SEGUSUCRED')
+    ALTER TABLE dbo.SEGUSUCRED DROP CONSTRAINT PK_SEGUSUCRED;
+
+  ALTER TABLE dbo.USUARIOS ALTER COLUMN GECODEMP decimal(10,0) NOT NULL;
+  ALTER TABLE dbo.SEGUSUCRED ALTER COLUMN GECODEMP decimal(10,0) NOT NULL;
+
+  ALTER TABLE dbo.USUARIOS
+    ADD CONSTRAINT PK_USUARIOS PRIMARY KEY (GECODEMP, UsuLogin);
+  ALTER TABLE dbo.SEGUSUCRED
+    ADD CONSTRAINT PK_SEGUSUCRED PRIMARY KEY (GECODEMP, UsuLogin);
+
+  ALTER TABLE dbo.SEGUSUEMP
+    ADD CONSTRAINT FK_SEGUSUEMP_USUARIOS FOREIGN KEY (GECODEMP, UsuLogin)
+      REFERENCES dbo.USUARIOS (GECODEMP, UsuLogin);
+  ALTER TABLE dbo.SEGUSUCRED
+    ADD CONSTRAINT FK_SEGUSUCRED_USUARIOS FOREIGN KEY (GECODEMP, UsuLogin)
+      REFERENCES dbo.USUARIOS (GECODEMP, UsuLogin);
+
+  COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+  IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+  THROW;
+END CATCH;
+
+SELECT
+  U.name AS table_name,
+  K.name AS primary_key_name,
+  COL_NAME(IC.object_id, IC.column_id) AS key_column,
+  IC.key_ordinal
+FROM sys.tables U
+INNER JOIN sys.key_constraints K ON K.parent_object_id=U.object_id AND K.type='PK'
+INNER JOIN sys.index_columns IC ON IC.object_id=K.parent_object_id AND IC.index_id=K.unique_index_id
+WHERE U.name IN (N'USUARIOS', N'SEGUSUCRED')
+ORDER BY U.name, IC.key_ordinal;

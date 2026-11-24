@@ -47,9 +47,9 @@ const cleanup = async (pool) => {
     DELETE FROM ASIGPROG WHERE GECODEMP=1 AND RTRIM(UsuLogin) IN (@login,@crudLogin);
     DELETE FROM ASIG WHERE GECODEMP=1 AND RTRIM(REPLACE(AsigUsu,CHAR(160),' ')) IN (@login,@crudLogin);
     DELETE FROM ASIGSIST WHERE GECODEMP=1 AND RTRIM(AsgSisLogin) IN (@login,@crudLogin);
-    DELETE FROM SEGUSUCRED WHERE RTRIM(UsuLogin) IN (@login,@crudLogin);
+    DELETE FROM SEGUSUCRED WHERE GECODEMP=1 AND RTRIM(UsuLogin) IN (@login,@crudLogin);
     DELETE FROM SEGUSUEMP WHERE RTRIM(UsuLogin) IN (@login,@crudLogin);
-    DELETE FROM USUARIOS WHERE RTRIM(UsuLogin) IN (@login,@crudLogin);
+    DELETE FROM USUARIOS WHERE GECODEMP=1 AND RTRIM(UsuLogin) IN (@login,@crudLogin);
     DELETE FROM ASIGPROG1 WHERE GECODEMP=0 AND RTRIM(UsuLogin)=@role;
     DELETE FROM ASIGPROG WHERE GECODEMP=0 AND RTRIM(UsuLogin)=@role;
     DELETE FROM ASIG WHERE GECODEMP=0 AND RTRIM(AsigUsu)=@role;
@@ -89,12 +89,12 @@ const run = async () => {
       .input('salt', sql.VarChar(64), modern.salt)
       .input('hash', sql.VarChar(256), modern.hash)
       .query(`
-        INSERT INTO USUARIOS (UsuLogin,UsuClave,UsuRut,UsuDV,Usunom,UsuCargo,usucrea,UsuNseg,UsuCorreo)
-        VALUES (@login,NULL,@rut,@dv,'Usuario verificacion','QA','MIGRACION',999,'qa@conex.local');
+        INSERT INTO USUARIOS (GECODEMP,UsuLogin,UsuClave,UsuRut,UsuDV,Usunom,UsuCargo,usucrea,UsuNseg,UsuCorreo)
+        VALUES (1,@login,NULL,@rut,@dv,'Usuario verificacion','QA','MIGRACION',999,'qa@conex.local');
         INSERT INTO SEGUSUEMP (GECODEMP,UsuLogin,UsuEstado,UsuPerfil,UsuTipo,EsPrincipal,UsuCrea)
         VALUES (1,@login,1,'ADMIN',1,1,'MIGRACION');
-        INSERT INTO SEGUSUCRED (UsuLogin,PasswordSalt,PasswordHash,MigradoDesdeGX,FechaCambio)
-        VALUES (@login,@salt,@hash,0,SYSUTCDATETIME());
+        INSERT INTO SEGUSUCRED (GECODEMP,UsuLogin,PasswordSalt,PasswordHash,MigradoDesdeGX,FechaCambio)
+        VALUES (1,@login,@salt,@hash,0,SYSUTCDATETIME());
         INSERT INTO URolesPorUser (GECODEMP,UsuLogin,ROLCod,RXUFecCrea)
         VALUES (1,@login,'ADMINFULL',SYSUTCDATETIME());
         INSERT INTO ASIGSIST (GECODEMP,AsgSisLogin,SistCod) VALUES (1,@login,1);

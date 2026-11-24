@@ -15,7 +15,7 @@ const assertUserInCompany = async (requestFactory, login, empCod) => {
     .query(`
       SELECT TOP (1) RTRIM(U.UsuLogin) AS UsuLogin, RTRIM(U.Usunom) AS Usunom
       FROM USUARIOS U
-      INNER JOIN SEGUSUEMP UE ON UE.UsuLogin=U.UsuLogin
+      INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.UsuLogin=U.UsuLogin
       WHERE UE.GECODEMP=@empCod AND RTRIM(U.UsuLogin)=@login
     `);
   if (!result.recordset.length) {

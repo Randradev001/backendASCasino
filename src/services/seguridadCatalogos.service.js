@@ -71,6 +71,25 @@ const catalogs = {
       { table: 'UROLES', pairs: [['ROLCod', 'ROLCod']], message: 'El rol indicado no existe.' }
     ]
   },
+  empresas: {
+    gxObject: 'Empresa',
+    table: 'G_Emp',
+    primaryKey: ['GECODEMP'],
+    columns: ['GECODEMP', 'GERAZSOC', 'GEgiro1', 'GErut', 'GEDv', 'GEdire', 'GEregion', 'GeComuna', 'GeEstado'],
+    searchColumns: ['GECODEMP', 'GERAZSOC', 'GErut', 'GEdire', 'GEregion', 'GeComuna'],
+    orderBy: ['GECODEMP'],
+    fields: {
+      GECODEMP: number({ required: true, min: 1 }),
+      GERAZSOC: text(50, { required: true }),
+      GEgiro1: text(40, { required: true }),
+      GErut: number({ required: true, min: 1 }),
+      GEDv: text(1, { required: true, upper: true }),
+      GEdire: text(50, { required: true }),
+      GEregion: text(25, { required: true }),
+      GeComuna: text(25, { required: true }),
+      GeEstado: number({ required: true, defaultValue: 1 })
+    }
+  },
   sistemas: {
     gxObject: 'Sistemas',
     table: 'SISTEMAS',
@@ -109,7 +128,7 @@ const catalogs = {
     table: 'PROGRAM',
     primaryKey: ['SistCod', 'Modcod', 'ProgCod'],
     columns: ['SistCod', 'Modcod', 'ProgCod', 'ProgDes', 'ProgFcrea', 'ProgTipo', 'ProgNomGX', 'ProgIDmenu', 'ProgTarget'],
-    filters: ['SistCod', 'Modcod'],
+    filters: ['SistCod', 'Modcod', 'ProgCod'],
     searchColumns: ['ProgCod', 'ProgDes', 'ProgNomGX'],
     orderBy: ['SistCod', 'Modcod', 'ProgCod'],
     fields: {
@@ -365,7 +384,7 @@ const listUsers = async (query, context) => {
       U.UsuExpira, U.usucrea, U.UsuNseg, U.UsuCorreo,
       UE.UsuEstado, UE.UsuPerfil, UE.UsuTipo
     FROM USUARIOS U
-    INNER JOIN SEGUSUEMP UE ON UE.UsuLogin=U.UsuLogin
+    INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.UsuLogin=U.UsuLogin
     WHERE UE.GECODEMP=@contextCompany ${search}
     ORDER BY U.UsuLogin
   `);
@@ -435,9 +454,10 @@ const list = async (catalogName, query, context) => {
   return { data: result.recordset, meta: { gxObject: config.gxObject, gxLevel: config.gxLevel || 1, table: config.table } };
 };
 
-const storeModernPassword = async (transaction, login, password, migratedFromGx = false) => {
+const storeModernPassword = async (transaction, empCod, login, password, migratedFromGx = false) => {
   const modern = await hashPassword(String(password));
   await transaction.request()
+    .input('empCod', sql.Int, empCod)
     .input('login', sql.VarChar(10), login)
     .input('salt', sql.VarChar(64), modern.salt)
     .input('hash', sql.VarChar(256), modern.hash)
@@ -445,10 +465,10 @@ const storeModernPassword = async (transaction, login, password, migratedFromGx 
     .query(`
       UPDATE SEGUSUCRED
       SET PasswordSalt=@salt, PasswordHash=@hash, MigradoDesdeGX=@migrated, FechaCambio=SYSUTCDATETIME()
-      WHERE UsuLogin=@login;
+      WHERE GECODEMP=@empCod AND UsuLogin=@login;
       IF @@ROWCOUNT=0
-        INSERT INTO SEGUSUCRED (UsuLogin,PasswordSalt,PasswordHash,MigradoDesdeGX,FechaCambio)
-        VALUES (@login,@salt,@hash,@migrated,SYSUTCDATETIME());
+        INSERT INTO SEGUSUCRED (GECODEMP,UsuLogin,PasswordSalt,PasswordHash,MigradoDesdeGX,FechaCambio)
+        VALUES (@empCod,@login,@salt,@hash,@migrated,SYSUTCDATETIME());
     `);
 };
 
@@ -468,9 +488,10 @@ const insertUser = async (payload, context) => {
   await transaction.begin();
   try {
     const duplicate = await transaction.request()
+      .input('empCod', sql.Int, context.empCod)
       .input('login', sql.VarChar(10), values.UsuLogin)
       .input('rut', sql.Int, values.UsuRut)
-      .query('SELECT TOP (1) 1 AS found FROM USUARIOS WHERE RTRIM(UsuLogin)=@login OR UsuRut=@rut');
+      .query('SELECT TOP (1) 1 AS found FROM USUARIOS WHERE GECODEMP=@empCod AND (RTRIM(UsuLogin)=@login OR UsuRut=@rut)');
     if (duplicate.recordset.length) {
       throw new SecurityError(409, 'DUPLICATE_USER', 'Ya existe un usuario con ese login o RUT.');
     }
@@ -480,6 +501,7 @@ const insertUser = async (payload, context) => {
     if (!company.recordset.length) throw new SecurityError(400, 'INVALID_COMPANY', 'La empresa de la sesion no existe en DEFEMP.');
 
     await transaction.request()
+      .input('empCod', sql.Int, context.empCod)
       .input('login', sql.VarChar(10), values.UsuLogin)
       .input('rut', sql.Int, values.UsuRut)
       .input('dv', sql.VarChar(1), values.UsuDV)
@@ -491,9 +513,9 @@ const insertUser = async (payload, context) => {
       .input('email', sql.VarChar(30), values.UsuCorreo)
       .query(`
         INSERT INTO USUARIOS
-          (UsuLogin,UsuClave,UsuRut,UsuDV,Usunom,UsuCargo,UsuExpira,usucrea,UsuNseg,UsuCorreo)
+          (GECODEMP,UsuLogin,UsuClave,UsuRut,UsuDV,Usunom,UsuCargo,UsuExpira,usucrea,UsuNseg,UsuCorreo)
         VALUES
-          (@login,NULL,@rut,@dv,@name,@position,@expires,@creator,@level,@email)
+          (@empCod,@login,NULL,@rut,@dv,@name,@position,@expires,@creator,@level,@email)
       `);
 
     await transaction.request()
@@ -509,7 +531,7 @@ const insertUser = async (payload, context) => {
         VALUES (@empCod,@login,@status,@profile,@type,1,@creator)
       `);
 
-    await storeModernPassword(transaction, values.UsuLogin, values.UsuClave);
+    await storeModernPassword(transaction, context.empCod, values.UsuLogin, values.UsuClave);
     await transaction.commit();
     return { message: 'Usuario creado correctamente.' };
   } catch (error) {
@@ -570,7 +592,7 @@ const updateUser = async (payload, context) => {
       .query(`
         SELECT U.UsuRut,U.UsuDV,U.Usunom,U.UsuCargo,U.UsuExpira,U.UsuNseg,U.UsuCorreo,
                UE.UsuEstado,UE.UsuPerfil,UE.UsuTipo
-        FROM USUARIOS U INNER JOIN SEGUSUEMP UE ON UE.UsuLogin=U.UsuLogin
+        FROM USUARIOS U INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.UsuLogin=U.UsuLogin
         WHERE UE.GECODEMP=@empCod AND RTRIM(U.UsuLogin)=@login
       `);
     if (!current.recordset[0]) throw new SecurityError(404, 'NOT_FOUND', 'El usuario no existe en la empresa.');
@@ -583,6 +605,7 @@ const updateUser = async (payload, context) => {
     parseRut(`${values.UsuRut}-${String(values.UsuDV || '').trim()}`);
 
     await transaction.request()
+      .input('empCod', sql.Int, context.empCod)
       .input('login', sql.VarChar(10), login)
       .input('rut', sql.Int, values.UsuRut)
       .input('dv', sql.VarChar(1), String(values.UsuDV || '').trim())
@@ -594,7 +617,7 @@ const updateUser = async (payload, context) => {
       .query(`
         UPDATE USUARIOS SET UsuRut=@rut,UsuDV=@dv,Usunom=@name,UsuCargo=@position,
           UsuExpira=@expires,UsuNseg=@level,UsuCorreo=@email
-        WHERE RTRIM(UsuLogin)=@login
+        WHERE GECODEMP=@empCod AND RTRIM(UsuLogin)=@login
       `);
 
     await transaction.request()
@@ -613,7 +636,7 @@ const updateUser = async (payload, context) => {
       if (password.length < 8 || password.length > 64) {
         throw new SecurityError(400, 'VALIDATION_ERROR', 'UsuClave debe tener entre 8 y 64 caracteres.');
       }
-      await storeModernPassword(transaction, login, password);
+      await storeModernPassword(transaction, context.empCod, login, password);
     }
 
     await transaction.commit();
@@ -662,6 +685,22 @@ const update = async (catalogName, payload, context) => {
 };
 
 const dependencyChecks = {
+  empresas: [
+    'FPGrupos',
+    'FPArea',
+    'FPDivision',
+    'FPOrganiza',
+    'FPCenCos',
+    'FPFuncion',
+    'FPSindicato',
+    'CHTurnos',
+    'FPPersonas',
+    'SSP06MACasinosPlanta',
+    'SSP06MADestinosPlanta',
+    'SSP06MAMotivoPedidos',
+    'SSP06MATPProducto',
+    'SEGUSUEMP'
+  ].map((table) => ({ table, column: 'GECODEMP', source: 'GECODEMP' })),
   roles: [{ table: 'URolesPorUser', column: 'ROLCod', source: 'ROLCod' }],
   sistemas: [{ table: 'MODULOS', column: 'SistCod', source: 'SistCod' }, { table: 'ASIGSIST', column: 'SistCod', source: 'SistCod' }],
   modulos: [{ table: 'PROGRAM', pairs: [['SistCod', 'SistCod'], ['Modcod', 'Modcod']] }, { table: 'ASIG', pairs: [['SistCod', 'SistCod'], ['AsigMod', 'Modcod']] }],
@@ -710,14 +749,13 @@ const removeUser = async (payload, context) => {
         DELETE FROM SEGUSUEMP WHERE GECODEMP=@empCod AND RTRIM(UsuLogin)=@login;
       `);
 
-    const remaining = await transaction.request().input('login', sql.VarChar(10), login)
-      .query('SELECT COUNT(*) AS total FROM SEGUSUEMP WHERE RTRIM(UsuLogin)=@login');
-    if (Number(remaining.recordset[0].total) === 0) {
-      await transaction.request().input('login', sql.VarChar(10), login).query(`
-        DELETE FROM SEGUSUCRED WHERE RTRIM(UsuLogin)=@login;
-        DELETE FROM USUARIOS WHERE RTRIM(UsuLogin)=@login;
+    await transaction.request()
+      .input('empCod', sql.Int, context.empCod)
+      .input('login', sql.VarChar(10), login)
+      .query(`
+        DELETE FROM SEGUSUCRED WHERE GECODEMP=@empCod AND RTRIM(UsuLogin)=@login;
+        DELETE FROM USUARIOS WHERE GECODEMP=@empCod AND RTRIM(UsuLogin)=@login;
       `);
-    }
 
     await transaction.commit();
     return { message: 'Usuario eliminado correctamente.' };

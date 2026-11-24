@@ -38,7 +38,7 @@ IF NULLIF(LTRIM(RTRIM(@DivId)), '') IS NULL
 IF NOT EXISTS (
   SELECT 1
   FROM dbo.USUARIOS
-  WHERE RTRIM(UsuLogin)=@Login AND UsuRut=@Rut AND RTRIM(UsuDV)=@Dv
+  WHERE GECODEMP=@GECODEMP AND RTRIM(UsuLogin)=@Login AND UsuRut=@Rut AND RTRIM(UsuDV)=@Dv
 )
   THROW 51001, 'No existe la cuenta esperada 17526007-7 en USUARIOS. No se aplicaron cambios.', 1;
 
@@ -82,7 +82,7 @@ BEGIN TRANSACTION;
 
 UPDATE dbo.USUARIOS
 SET UsuCorreo=@Email
-WHERE RTRIM(UsuLogin)=@Login;
+WHERE GECODEMP=@GECODEMP AND RTRIM(UsuLogin)=@Login;
 
 IF NOT EXISTS (
   SELECT 1 FROM dbo.FPPersonas
@@ -165,5 +165,5 @@ SELECT
 FROM dbo.USUARIOS U
 INNER JOIN dbo.FPPersonas P
   ON P.GECODEMP=@GECODEMP AND P.PerRut=U.UsuRut
-WHERE RTRIM(U.UsuLogin)=@Login;
+WHERE U.GECODEMP=@GECODEMP AND RTRIM(U.UsuLogin)=@Login;
 GO

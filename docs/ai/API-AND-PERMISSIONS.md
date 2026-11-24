@@ -132,11 +132,16 @@ organizacional faltante.
 | `PUT /seguridad/password` | Cambiar clave | Sesión |
 | `POST /seguridad/verificar-acceso` | Equivalente de consulta VA2 | Sesión |
 | `GET /seguridad/resumen` | Indicadores de Seguridad | Administrador de Seguridad |
+| `/seguridad/catalogos/empresas*` | CRUD de `G_Emp` | Programa 1/1/1 |
 | `/seguridad/catalogos/*` | CRUD, roles y asignaciones | Administrador de Seguridad |
 
 `requireSecurityAdmin` acepta el rol configurado `ADMINFULL`, logins explícitos o el
 nivel de compatibilidad configurado. El frontend consume `session.security.canManage`,
 pero el backend vuelve a validar cada operación.
+
+La excepción `/seguridad/catalogos/empresas*` se autoriza únicamente con el programa
+1/1/1. Como regla general del módulo Casino, disponer del programa es suficiente para
+el CRUD solicitado; no se exigen permisos adicionales sobre las tablas referenciadas.
 
 ## Rutas React y menú
 
@@ -159,6 +164,7 @@ pero el backend vuelve a validar cada operación.
 | `/casino/correos` | 55/1/92, `react.casinoMail.status` | Estado y reintentos de correos |
 | `/personas` | Llamados GX de Personas | Listado de personas |
 | `/personas/:rut` | Navegación interna | Ficha de persona |
+| `/seguridad/empresas` | Programa 1/1/1 (`/maestros-gx/empresas`) | CRUD de Empresas |
 | `/seguridad/*` | Llamados GX de Seguridad | Administración protegida |
 
 `frontAS/src/menu-items/authorizedMenu.jsx` es la única traducción entre `ProgNomGX` y

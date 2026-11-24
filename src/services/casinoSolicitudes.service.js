@@ -31,7 +31,7 @@ const loadCasinoContext = async (executor, session) => {
       SELECT TOP (1) C.CASICod,RTRIM(C.CASINom) CASINom,U.UsuRut
       FROM USUARIOS U
       INNER JOIN SEGUSUEMP UE
-        ON UE.GECODEMP=@empCod AND RTRIM(UE.UsuLogin)=RTRIM(U.UsuLogin) AND UE.UsuEstado=1
+        ON UE.GECODEMP=U.GECODEMP AND UE.GECODEMP=@empCod AND RTRIM(UE.UsuLogin)=RTRIM(U.UsuLogin) AND UE.UsuEstado=1
       INNER JOIN SSP06MACasinosPlanta C
         ON C.GECODEMP=UE.GECODEMP AND C.CASIRut=U.UsuRut
       WHERE RTRIM(U.UsuLogin)=@login;
