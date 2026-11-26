@@ -21,6 +21,16 @@ const context = async (req, res) => {
   }
 };
 
+const image = async (req, res) => {
+  try {
+    const result = await service.getProductImage(req.params.id, req.context);
+    res.type(result.mimeType).set('Cache-Control', 'private, max-age=86400');
+    return res.send(result.image);
+  } catch (error) {
+    return sendError(res, error);
+  }
+};
+
 const create = async (req, res) => {
   try {
     return res.status(201).json(await service.createDraft(
@@ -33,6 +43,8 @@ const create = async (req, res) => {
     return sendError(res, error);
   }
 };
+const draft = async (req, res) => { try { return res.json(await service.getDraft(req.params.numero, req.context, canManageOthers(req))); } catch (error) { return sendError(res, error); } };
+const update = async (req, res) => { try { return res.json(await service.updateDraft(req.params.numero, req.body, req.context, canManageOthers(req), canAccessRestrictedProducts(req))); } catch (error) { return sendError(res, error); } };
 
 const send = async (req, res) => {
   try {
@@ -42,4 +54,4 @@ const send = async (req, res) => {
   }
 };
 
-module.exports = { context, create, send };
+module.exports = { context, image, create, draft, update, send };
