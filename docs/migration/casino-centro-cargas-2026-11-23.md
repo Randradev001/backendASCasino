@@ -19,22 +19,33 @@ externos; las relaciones operativas siguen usando IDs internos generados por el 
 - `SSP06VWSolicitanteHistorico` prioriza el maestro nuevo y usa `FPPersonas` solo como
   respaldo de lectura para pedidos antiguos.
 - `SSP06OPCargaCasino` registra archivo, resumen, usuario y fecha de cada carga aplicada.
+  No registra validaciones previas ni intentos fallidos.
 
 ## Flujo y seguridad
 
 - `POST /casino/cargas/validar` lee el XLSX, normaliza encabezados y devuelve conteos y
   errores por pestaña/fila. No escribe datos.
+- `GET /casino/cargas/formato` descarga una plantilla vacía con instrucciones y las seis
+  pestañas requeridas por el validador actual.
 - `POST /casino/cargas/importar` repite la validación y aplica todas las pestañas en una
   transacción serializable. Si una fila falla no se confirma ninguna pestaña.
-- Ambos endpoints usan 55/10/13. El CRUD de solicitantes usa 55/10/12.
+- Las tres rutas de cargas usan 55/10/13. El CRUD de solicitantes usa 55/10/12.
 - Empresa y usuario provienen de la sesión; la planilla no puede seleccionar empresa.
 - No se reciben contraseñas en la planilla. Para un solicitante sin credencial, la carga
   genera como clave inicial los últimos cuatro dígitos del RUT y almacena únicamente su
   hash `scrypt`. Las credenciales existentes no se reemplazan al reimportar.
 - El rol `CAS_USER` se asigna por `URolesPorUser`; no se copian permisos de la plantilla
   del rol al usuario.
-- `CAS_USER` incluye 55/1/91 para presentar todos los tipos de producto activos a los
-  solicitantes importados.
+- El diseño inicial de `CAS_USER` contemplaba 55/1/91 para presentar todos los tipos de
+  producto activos a los solicitantes importados.
+
+## Asignación local de CAS_USER a la empresa 6100 (2026-12-01)
+
+El script idempotente `database/20261201_cas_user_empresa_6100.sql` asignó el rol
+`CAS_USER` a las 74 cuentas de `USUARIOS` asociadas a `SEGUSUEMP` para la empresa 6100.
+La transacción verificó que ninguna quedara sin rol y la segunda ejecución agregó cero
+filas. Se conservaron los otros roles y permisos de cada cuenta. La plantilla local de
+`CAS_USER` contiene actualmente 2/1/2 y 2/2/2–3; no contiene 55/1/1 ni 55/1/91.
 
 ## Validación de la planilla recibida
 

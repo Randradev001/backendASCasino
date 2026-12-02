@@ -1,6 +1,6 @@
 # Estado actual de ADP Casino
 
-Última verificación funcional y de pruebas locales: 2026-11-24.
+Última verificación técnica local: 2026-12-01.
 Los datos y validaciones funcionales históricos conservan su fecha 2026-10-16.
 
 ## Alcance activo
@@ -51,41 +51,73 @@ hosts privados durante desarrollo, pero en producción exige la lista `CORS_ORIG
 | --- | --- | --- |
 | Autenticación y sesión | Implementada | `/login` |
 | Inicio con correo y clave | Implementado; `(GECODEMP, UsuLogin)` es la identidad interna | `POST /seguridad/login` |
+| Menú de cuenta | Pestaña Perfil con Cerrar sesión y pestaña Opciones con Cambiar clave; el diálogo solicita clave actual, nueva y confirmación | `POST /seguridad/logout` · `PUT /seguridad/password` |
 | Administración de Seguridad | Implementada para `ADMINFULL`; Empresas también por permiso 1/1/1 | `/seguridad/*` |
+| Usuarios por empresa destino | Implementado; PK multiempresa y programa 1/1/7 aplicados en la base local | `/seguridad/usuarios-copia` |
 | Ficha y búsqueda de Personas | Implementada | `/personas` |
-| Dashboard administrativo global | Implementado; solo `ADMINFULL` | `/dashboard/default` |
-| Dashboard personal de pedidos | Implementado; aislado por RUT de sesión | `/dashboard/mis-pedidos` |
-| Dashboard operacional del Casino | Implementado; aislado por Casino de sesión | `/dashboard/casino` |
+| Dashboard administrativo global | Implementado; programa 2/1/1 | `/dashboard/default` |
+| Dashboard personal de pedidos | Implementado; programa 2/1/2 y aislado por RUT de sesión | `/dashboard/mis-pedidos` |
+| Dashboard operacional del Casino | Implementado; programa 2/1/3 y aislado por Casino de sesión | `/dashboard/casino` |
 | Crear solicitud Casino | Implementado | `/casino/pedidos/nuevo` |
 | Controlar solicitudes del Casino | Implementado; catálogo y tabla aplicados en `BDADP_CASINO` | `/casino/solicitudes` |
 | Historial y detalle de pedidos | Implementado | `/casino/pedidos/historial` |
 | Maestros de Casino | Implementados los cinco CRUD con listados operacionales, filtros, exportaciones y carga de imagen en productos | `/casino/maestros/*` |
 | Consultas mensuales de consumo | Implementadas con rango de fechas y columnas mes/año dinámicas | `/casino/consultas/*` · 55/5/1–4 |
 | Descarga general de pedidos | Implementada con filtros, paginación y exportación | `/casino/consultas/descarga-general` · 55/5/5 |
-| Evaluaciones y control de pago | Implementados con automatización y auditoría | Pedidos 55/1/1 · Casino 55/1/10 |
+| Evaluaciones y control de pago | El solicitante evalúa pedidos propios entregados; el Casino controla pago con auditoría | Historial personal · Casino 55/1/10 |
 | Correos Casino | Outbox, procesador, reintentos y pantalla de estatus implementados | `/casino/correos` · 55/1/92 |
 | Solicitantes Casino | Tabla y CRUD sincronizados con Personas y Seguridad | `/casino/maestros/solicitantes` · 55/10/12 |
-| Centro de cargas | Validación XLSX y carga transaccional de seis catálogos | `/casino/cargas` · 55/10/13 |
+| Centro de cargas | Descarga del formato XLSX con instrucciones, validación previa y carga transaccional de seis catálogos; el registro persistente solo incluye cargas aplicadas | `/casino/cargas` · 55/10/13 |
 
 El panel ejecutivo presenta cuatro conclusiones calculadas por el backend: cumplimiento,
-concentración por faenadora, producto líder y tendencia. También incluye un asistente
+concentración por empresa, producto líder y tendencia. También incluye un asistente
 determinista de consultas rápidas que usa exclusivamente esos agregados; no consume un
 modelo generativo ni transmite datos a un proveedor externo. La administración de
 Seguridad conserva sus rutas y menú protegidos, pero ya no ocupa un bloque dentro del
 panel ejecutivo.
 
-El selector de faenadora del panel se construye desde `metadata.availablePlants`,
-calculado por el backend según `req.context.empCod` y la razón social de `G_Emp`. La
-empresa 1 se homologa con Rosario y la 6100 con San Vicente. React no mantiene una lista
-global fija y el backend rechaza una planta ajena aunque se manipule la petición.
+El selector de faenadora del panel se construye desde `metadata.availableCompanies`.
+El backend busca el mismo login, correo y RUT del usuario conectado en `USUARIOS`,
+exige `SEGUSUEMP` activo y permiso efectivo 2/1/1 en cada empresa. El parámetro
+`company` solo admite un código de esa lista; `all` agrega todas. Las tarjetas muestran
+cada empresa autorizada, aun sin pedidos. KPI, gráficos, pedidos recientes, conclusiones
+y respuestas del asistente usan el mismo alcance. La empresa conectada sigue intacta.
+Los pedidos se agrupan por `GECODEMP`, no por la división interna; 6100 se presenta
+como San Vicente, 6101 como Rosario y 6102 como Lo Miranda según la razón social.
 
 El historial mantiene filtros, listado, detalle, gráfica por tipo y conclusión. Los KPI
 superiores y los contadores visuales por tipo/producto se retiraron para reducir la
 densidad de la pantalla, aunque el contrato backend conserva esos agregados por
 compatibilidad.
+Desde 2026-12-01, 55/1/90 habilita el historial completo de la empresa conectada.
+Quienes tienen acceso al historial por 55/5/6, 55/1/1, 2/1/2 o la tarjeta 2/2/3 sin
+55/1/90 solo consultan pedidos cuyo `PedRutSolicita` coincide con `USUARIOS.UsuRut`
+del usuario conectado. El mismo alcance protege indicadores, filtros, lista y detalle;
+la falta de RUT asociado impide consultar la vista personal.
 
-El grupo estático `Navigation` presenta los tres dashboards y los atajos críticos según
-los permisos efectivos. El menú dinámico autorizado agrega:
+El grupo `Navigation` conserva su presentación y carga solo los tres dashboards desde
+los programas asignados de `Dashboard > Gestion` (2/1/1–3). Se retiraron sus grupos
+de atajos `Pidiendo al casino` y `Recepcionando pedidos`; las opciones operativas
+siguen en el menú dinámico del sistema 55. El script
+`database/20261130_dashboard_navigation_sistema_2.sql` quedó aplicado en la base
+local: 1 asignación inicial para 2/1/1 y 3 para cada uno de 2/1/2 y 2/1/3
+(plantillas de rol y asignaciones directas). El grupo fijo `Administracion` se retiró
+del menú lateral. Seguridad permanece en el menú dinámico según los programas
+asignados y la autorización del backend.
+
+El panel lateral de tarjetas `Accesos directos` se carga desde los programas asignados
+del módulo 2/2 y sus rutas en `PROGRAM.ProgNomGX`. El menú autorizado de la sesión
+decide las tarjetas candidatas; React muestra cada tarjeta de Casino solo si la sesión
+tiene además el permiso del programa de negocio de su ruta. Cada ruta conserva sus
+permisos operativos en backend. El script
+`database/20261130_accesos_directos_sistema_2_modulo_2.sql` quedó aplicado en la base
+local, con 2, 1 y 2 asignaciones iniciales respectivamente; se reejecutó sin duplicados.
+El 2026-12-01 se asignó 55/5/6 directamente a `nguajardo@agrosuper.com` en la empresa
+6100; este permiso permite abrir el historial personal y no concede la vista completa
+sin 55/1/90. `CAS_USER` no recibió 55/5/6, pero la tarjeta 2/2/3 permite abrir el
+historial personal.
+
+El menú dinámico autorizado agrega:
 
 - `Solicitudes Casino > Operacional > Pedidos Casino` para 55/1/1.
 - `Solicitudes Casino > Operacional > Ver solicitudes` para 55/1/10.
@@ -99,6 +131,29 @@ los permisos efectivos. El menú dinámico autorizado agrega:
   reintento manual y procesador Resend configurable.
 - CRUD de Empresas sobre `G_Emp` disponible en `/seguridad/empresas`, protegido
   exclusivamente por el programa 1/1/1; no requiere permisos sobre tablas relacionadas.
+- Seguridad permite administrar usuarios y sus roles en una empresa destino explícita
+  sin cambiar la empresa de sesión. La ruta nueva requiere administración de Seguridad;
+  su entrada dinámica quedó registrada en la base local mediante
+  `database/20261130_seguridad_usuarios_empresa.sql`.
+- En `/seguridad/usuarios`, `Crear en empresa` abre el formulario de alta con selector
+  de empresa destino cargado desde `G_Emp`. Usa el mismo endpoint de usuarios por
+  empresa; la empresa conectada no cambia. La clave de alta exige 8 a 64 caracteres,
+  el correo es obligatorio y el backend rechaza login, correo o RUT inconsistentes
+  con registros del usuario en otras empresas. La edición vuelve a comprobar la regla
+  cuando cambia el correo o RUT.
+- Los formularios y listados de usuarios omiten fecha de expiración, nivel de seguridad,
+  perfil y tipo de usuario. El backend asigna sus valores por defecto al crear y conserva
+  los existentes al editar.
+- `USUARIOS.UsuCorreo` admite 100 caracteres en la base local. Los formularios de Usuarios
+  y Usuarios por empresa muestran el contador y validan el mismo límite en frontend y backend.
+- El formulario de Programas presenta `ProgTipo` como `1 - Programa` o `2 - Sistema`.
+  `ProgNomGX` admite y cuenta hasta 100 caracteres, según `PROGRAM.ProgNomGX` en la
+  base local. Como en APERP, el backend acepta solo los tipos 1 y 2 para altas y
+  ediciones. El único registro histórico de tipo 0 no se modificó: 55/1/91, permiso
+  de acceso a productos sin entrada de menú.
+- El editor de roles muestra los usuarios asociados y conserva las acciones de los
+  programas que siguen en la plantilla. La acción confirmada `Actualizar rol` quita
+  programas directos de sus usuarios que ya no estén en esa plantilla, como APERP.
 
 ## Contratos de pedido
 
@@ -111,9 +166,10 @@ los permisos efectivos. El menú dinámico autorizado agrega:
 - Los precios se vuelven a consultar en `SSP06MAProducto`.
 - Los tipos con `TPPRAcceso=1` solo se muestran y aceptan al crear pedidos cuando el
   usuario tiene además 55/1/91. Los tipos con valor 0 están liberados.
-- La plantilla del rol `CAS_USER` incluye 55/1/91, por lo que los solicitantes cargados
-  pueden ver todos los tipos de producto activos. La pantalla elige inicialmente un
-  casino que tenga productos asociados.
+- En la base local verificada el 2026-12-01, `CAS_USER` tiene los programas 2/1/2 y
+  2/2/2–3. No tiene 55/1/1 ni 55/1/91; esos accesos requieren una asignación adicional
+  si se espera que los usuarios puedan pedir o ver todos los tipos de producto. La
+  pantalla elige inicialmente un casino que tenga productos asociados.
 - React informa si el usuario ve el catálogo liberado o el catálogo completo. Una
   petición manual por un producto restringido responde 403 sin crear el borrador.
 - El detalle toma división, subdivisión y centro de costo desde `SSP06MASolicitante`.
@@ -124,9 +180,14 @@ los permisos efectivos. El menú dinámico autorizado agrega:
   Con 55/1/10 puede aprobar 1 → 2 confirmando fecha/hora o rechazar 1 → 5 con comentario.
 - Un pedido en preparación puede entregarse 2 → 3. El backend usa la hora del servidor
   y clasifica la diferencia como a tiempo, anticipada o tarde.
+- El panel personal muestra `Evaluar pedido` en los pedidos entregados y abre el detalle
+  del historial. Allí el botón de evaluación aparece solo cuando el RUT del pedido
+  coincide con el de la sesión. La evaluación acepta los mismos permisos que el historial,
+  pero el backend vuelve a comprobar propiedad y estado entregado antes de guardarla.
 - Las decisiones se auditan en `SSP06OPPedidosPlantaDecision`; empresa y casino se
   validan nuevamente dentro de la transacción.
-- El detalle de un pedido histórico se consulta por empresa autenticada y número.
+- El detalle histórico usa la empresa autenticada y el número; sin 55/1/90 exige además
+  que el RUT solicitante sea el del usuario conectado.
 - `Crear y enviar` exige confirmación en React; al completarse abre el historial y el
   detalle del pedido recién creado mediante el parámetro de presentación `pedido`.
 - Si la ficha del solicitante no permite imputar el consumo, el contexto identifica cuáles
@@ -145,6 +206,11 @@ Datos tributarios y domicilio de la empresa pendientes (RUT técnico 0 y textos 
 Los solicitantes nuevos reciben como clave inicial los últimos cuatro dígitos de su RUT;
 se almacena solo el hash moderno y una reimportación no reemplaza claves existentes.
 Scripts reproducibles: `20261123_empresa_6100.sql` y `scripts/carga-san-vicente-6100.js`.
+
+El 2026-12-01 se asignó `CAS_USER` a los 74 usuarios existentes de la empresa 6100 en
+la base local mediante `database/20261201_cas_user_empresa_6100.sql`. La verificación
+final mostró 74 usuarios con el rol y ninguno pendiente; la segunda ejecución no creó
+duplicados. No se modificó la plantilla de permisos del rol.
 
 Los siguientes valores fueron comprobados en `BDADP_CASINO`; son una fotografía y no
 deben convertirse en constantes:
@@ -188,20 +254,20 @@ deben convertirse en constantes:
 1. Configurar un dominio/remitente verificado y la clave Resend en el entorno de destino;
    luego habilitar `CASINO_EMAIL_ENABLED` y `CASINO_EMAIL_WORKER_ENABLED`. La cola está
    implementada, pero el proveedor permanece deshabilitado localmente.
-2. Confirmar los códigos organizacionales de Faenadora San Vicente y Lo Miranda. Solo
-   Rosario está homologada; no asignar códigos por parecido de nombre.
-3. Completar la carga inicial de solicitantes y sus ubicaciones antes de habilitar el flujo.
-4. Realizar validación funcional controlada con usuarios de negocio para creación,
+2. Completar la carga inicial de solicitantes y sus ubicaciones antes de habilitar el flujo.
+3. Realizar validación funcional controlada con usuarios de negocio para creación,
    envío, filtros históricos y detalle.
-5. Validar funcionalmente aprobación y rechazo con un usuario asociado a cada Casino.
-6. Ofrecer un destino posterior al envío para solicitantes sin el permiso de historial
-   55/5/6.
-7. Registrar al responsable `manuel.rodriguezcabello@sodexo.com` como solicitante/usuario
+4. Validar funcionalmente aprobación y rechazo con un usuario asociado a cada Casino.
+5. Registrar al responsable `manuel.rodriguezcabello@sodexo.com` como solicitante/usuario
    antes de aplicar la plantilla San Vicente. `ProdNombre` ya admite 60 caracteres.
+7. Regularizar un registro histórico en la base local: un mismo RUT y correo tiene
+   `UsuLogin` distintos en las empresas 6100 y 6101. El alta nueva ya rechaza esa
+   combinación; el login permite escoger empresa mientras se define el login canónico
+   y se revisan sus asignaciones.
 
 ## Verificación vigente
 
-- Backend: 63 pruebas correctas con `node --test` al 2026-11-24, incluidas validaciones
+- Backend: 74 pruebas correctas con `node --test` al 2026-12-01, incluidas validaciones
   de rangos abiertos, períodos que cruzan de año, reglas de carga Casino y firmas de
   imagen de producto.
 - `npm audit` completo y `--omit=dev`: 0 hallazgos tanto en backend como frontend
@@ -245,6 +311,19 @@ deben convertirse en constantes:
 - El script `database/20261117_casino_correo_outbox.sql` creó la outbox y su historial
   de intentos; el verificador registra ahora once tablas Casino. 55/1/92 se asignó a la
   plantilla de rol `ADMINFULL`, sin copiar el permiso a usuarios individuales.
+- El 2026-11-30 se aplicó la PK `(GECODEMP, UsuLogin)` a `USUARIOS` y
+  `SEGUSUCRED` con `database/20261130_usuarios_empresa_pk_compartida.sql`.
+  La cuenta compartida `17526007` conserva inicialmente el mismo hash en
+  empresas 1 y 6100; las credenciales quedan independientes. Se verificaron
+  75 usuarios, 75 membresías y 75 credenciales, sin referencias huérfanas.
+  También se registró 1/1/7 y se verificó su menú para `ADMINFULL` en ambas
+  empresas. El correo resuelve el mismo `UsuLogin` en las dos.
+- El script `database/20261130_seguridad_program_rutas_react.sql` quedó aplicado en
+  `BDADP_CASINO`. Los programas CRUD de Seguridad 1/1/1–7 apuntan a sus rutas
+  `/seguridad/*`; 1/1/1 dejó de apuntar a `/maestros-gx/empresas`. Los programas
+  1/1/20, 1/1/30 y 1/1/99 no se modificaron.
+- `npm run verify:casino` sigue fallando en esta base local porque tiene 11
+  filas de `FPPersonas` y el verificador histórico exige al menos 9.186.
 - SQL Server: versión efectiva y actualización CU pendientes en la instancia de
   destino. Hay un diagnóstico de solo lectura en
   `database/20261116_security_version_readonly.sql`.

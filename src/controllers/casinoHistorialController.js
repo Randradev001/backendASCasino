@@ -1,5 +1,11 @@
 const service = require('../services/casinoHistorial.service');
 const { SecurityError } = require('../services/seguridad.service');
+const { hasPermission } = require('../middleware/securityAuthorization');
+
+const historyContext = (req) => ({
+  ...req.context,
+  fullAccess: hasPermission(req.auth?.permissions, { sistema: 55, modulo: 1, programa: 90 })
+});
 
 const sendError = (res, error) => {
   if (error instanceof SecurityError) return res.status(error.status).json({ code: error.code, message: error.message });
@@ -9,7 +15,7 @@ const sendError = (res, error) => {
 
 const history = async (req, res) => {
   try {
-    return res.json(await service.getHistory(req.query, req.context));
+    return res.json(await service.getHistory(req.query, historyContext(req)));
   } catch (error) {
     return sendError(res, error);
   }
@@ -17,7 +23,7 @@ const history = async (req, res) => {
 
 const detail = async (req, res) => {
   try {
-    return res.json(await service.getOrderDetail(req.params.numero, req.context));
+    return res.json(await service.getOrderDetail(req.params.numero, historyContext(req)));
   } catch (error) {
     return sendError(res, error);
   }

@@ -133,12 +133,36 @@ const verifyCredentials = async (pool, user, password) => {
   return true;
 };
 
-const getCompanies = async (pool, users) => {
+const getCompanies = (users) => {
   const companies = new Map();
   for (const user of users) {
     companies.set(Number(user.GECODEMP), { empCod: Number(user.GECODEMP), nombre: clean(user.EmpNom) });
   }
-  return [...companies.values()];
+  return [...companies.values()].sort((left, right) =>
+    left.nombre.localeCompare(right.nombre, 'es') || left.empCod - right.empCod
+  );
+};
+
+const resolveCompanySelection = (candidateUsers, validUsers, empCod) => {
+  const companies = getCompanies(candidateUsers);
+  if (!companies.length) throw new SecurityError(403, 'NO_COMPANY', 'El usuario no tiene empresas asignadas.');
+
+  const hasSelection = empCod !== undefined && empCod !== null && String(empCod).trim() !== '';
+  if (!hasSelection && companies.length > 1) return { requiresCompany: true, companies };
+
+  const selected = hasSelection ? Number(empCod) : companies[0].empCod;
+  const company = companies.find((item) => item.empCod === selected);
+  if (!company) throw new SecurityError(403, 'INVALID_COMPANY', 'La empresa no esta asignada al usuario.');
+
+  const matchingUsers = validUsers.filter((item) => Number(item.GECODEMP) === selected);
+  if (!matchingUsers.length) {
+    throw new SecurityError(401, 'INVALID_CREDENTIALS', 'Usuario o clave incorrectos.');
+  }
+  if (matchingUsers.length !== 1) {
+    throw new SecurityError(409, 'AMBIGUOUS_COMPANY_ACCOUNT', 'Hay mas de una cuenta valida en la empresa seleccionada. Contacte al administrador de Seguridad.');
+  }
+
+  return { requiresCompany: false, company, user: matchingUsers[0] };
 };
 
 const getPermissions = async (pool, login, empCod) => {
@@ -239,28 +263,19 @@ const login = async ({ email, password, empCod, remember = false }) => {
     WHERE LOWER(LTRIM(RTRIM(U.UsuCorreo)))=LOWER(@correo)
   `);
   const candidates = candidatesResult.recordset;
+  const activeCandidates = candidates.filter((candidate) => candidate.UsuEstado === 1);
   const validUsers = [];
-  for (const candidate of candidates) {
-    if (candidate.UsuEstado === 1 && await verifyCredentials(pool, candidate, String(password))) validUsers.push(candidate);
+  for (const candidate of activeCandidates) {
+    if (await verifyCredentials(pool, candidate, String(password))) validUsers.push(candidate);
   }
   if (!validUsers.length) {
     throw new SecurityError(401, 'INVALID_CREDENTIALS', 'Usuario o clave incorrectos.');
   }
-  if (new Set(validUsers.map((user) => normalizeLogin(user.UsuLogin))).size > 1) {
-    throw new SecurityError(409, 'AMBIGUOUS_EMAIL', 'El correo esta asociado a mas de un usuario. Contacte al administrador de Seguridad.');
-  }
+  const selection = resolveCompanySelection(activeCandidates, validUsers, empCod);
+  if (selection.requiresCompany) return selection;
 
-  const companies = await getCompanies(pool, validUsers);
-  if (!companies.length) throw new SecurityError(403, 'NO_COMPANY', 'El usuario no tiene empresas asignadas.');
-  if (!empCod && companies.length > 1) {
-    return { requiresCompany: true, companies, user: mapUser(validUsers[0]) };
-  }
-
-  const selected = Number(empCod || companies[0].empCod);
-  const company = companies.find((item) => item.empCod === selected);
-  if (!company) throw new SecurityError(403, 'INVALID_COMPANY', 'La empresa no esta asignada al usuario.');
-
-  const user = validUsers.find((item) => Number(item.GECODEMP) === selected);
+  const { company, user } = selection;
+  const selected = company.empCod;
   const loginName = normalizeLogin(user.UsuLogin);
   user.roles = await getRoles(pool, selected, loginName);
   const session = await createSession(pool, loginName, selected, Boolean(remember));
@@ -345,4 +360,4 @@ const changePassword = async (loginName, empCod, currentPassword, newPassword) =
     `);
 };
 
-module.exports = { SecurityError, login, getSession, logout, changePassword, parseRut };
+module.exports = { SecurityError, login, getSession, logout, changePassword, parseRut, resolveCompanySelection };

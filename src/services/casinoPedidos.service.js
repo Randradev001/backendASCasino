@@ -51,7 +51,7 @@ const loadRequester = async (executor, empCod, rut) => {
              RTRIM(ISNULL(SD.SdiDescripcion,'')) SdiDescripcion,
              RTRIM(ISNULL(C.CecDescripcion,'')) CecDescripcion
       FROM SSP06MASolicitante S
-      INNER JOIN USUARIOS U ON RTRIM(U.UsuLogin)=RTRIM(S.SOLLogin)
+      INNER JOIN USUARIOS U ON U.GECODEMP=S.GECODEMP AND RTRIM(U.UsuLogin)=RTRIM(S.SOLLogin)
       LEFT JOIN FPDivision D ON D.GECODEMP=S.GECODEMP AND D.DivId=S.DivId
       LEFT JOIN FPDivisionSub SD ON SD.GECODEMP=S.GECODEMP AND SD.DivId=S.DivId AND SD.SdiId=S.SdiId
       LEFT JOIN FPCenCos C ON C.GECODEMP=S.GECODEMP AND C.CecId=S.CecId

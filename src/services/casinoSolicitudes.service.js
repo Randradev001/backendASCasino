@@ -152,6 +152,7 @@ const getRequests = async (query, context) => {
 
 const loadScopedDetail = async (executor, session, casino, orderNumber) => requestFor(executor)
   .input('empCod', sql.Int, session.empCod)
+  .input('login', sql.VarChar(10), session.login)
   .input('casinoId', sql.Decimal(10, 0), casino.id)
   .input('orderNumber', sql.Decimal(10, 0), orderNumber)
   .query(`
@@ -163,7 +164,8 @@ const loadScopedDetail = async (executor, session, casino, orderNumber) => reque
            Y.FechaHoraProgramada,Y.FechaHoraEntrega,Y.DiferenciaMinutos,
            RTRIM(ISNULL(Y.Cumplimiento,'')) Cumplimiento,RTRIM(ISNULL(Y.UsuLogin,'')) DeliveredBy,
            P.PEDControlPago,ISNULL(E.EVPedEvaluacion,0) Evaluation,RTRIM(ISNULL(E.EvPedObsUsuario,'')) UserComment,
-           RTRIM(ISNULL(E.EVPEDOBSCasino,'')) CasinoComment,E.EVPEDFecha EvaluationAt
+           RTRIM(ISNULL(E.EVPEDOBSCasino,'')) CasinoComment,E.EVPEDFecha EvaluationAt,
+           CASE WHEN P.PedEstadoIngreso=3 AND P.PedRutSolicita=U.UsuRut THEN 1 ELSE 0 END CanEvaluate
     FROM SSP06OPPedidosPlanta P
     LEFT JOIN SSP06VWSolicitanteHistorico PE ON PE.GECODEMP=P.GECODEMP AND PE.PerRut=P.PedRutSolicita
     LEFT JOIN SSP06MACasinosPlanta C ON C.GECODEMP=P.GECODEMP AND C.CASICod=P.CASICod
@@ -172,6 +174,7 @@ const loadScopedDetail = async (executor, session, casino, orderNumber) => reque
     LEFT JOIN SSP06OPPedidosPlantaDecision X ON X.GECODEMP=P.GECODEMP AND X.PEDNumero=P.PEDNumero
     LEFT JOIN SSP06OPPedidosPlantaEntrega Y ON Y.GECODEMP=P.GECODEMP AND Y.PEDNumero=P.PEDNumero
     LEFT JOIN SSP06OPEvalPedidoCasino E ON E.GECODEMP=P.GECODEMP AND E.EVPedCod=1 AND E.PEDNumero=P.PEDNumero
+    LEFT JOIN USUARIOS U ON U.GECODEMP=@empCod AND RTRIM(U.UsuLogin)=@login
     WHERE P.GECODEMP=@empCod AND P.CASICod=@casinoId AND P.PEDNumero=@orderNumber;
     SELECT D.PRODCodigo,RTRIM(ISNULL(PR.ProdNombre,'Producto sin nombre')) ProductName,
            RTRIM(ISNULL(T.TPPRNombre,'Sin tipo')) TypeName,D.PED1Cantidad,D.PED1Precio,
@@ -215,6 +218,7 @@ const getRequestDetail = async (numberValue, context) => {
     } : null,
     paymentControl: numeric(header.PEDControlPago),
     evaluation: { value: numeric(header.Evaluation), userComment: clean(header.UserComment), casinoComment: clean(header.CasinoComment), at: header.EvaluationAt || null },
+    canEvaluate: numeric(header.CanEvaluate) === 1,
     canManagePayment: numeric(header.PedEstadoIngreso) === 3,
     lines
   };

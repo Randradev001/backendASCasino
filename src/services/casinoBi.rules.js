@@ -1,5 +1,7 @@
 const { SecurityError } = require('./seguridad.service');
 
+const SAN_VICENTE_COMPANY_CODE = 6100;
+
 const PLANTS = [
   { id: 'rosario', name: 'Faenadora Rosario', codes: ['D053', 'D054', 'D055'] },
   { id: 'san-vicente', name: 'Faenadora San Vicente', codes: [] },
@@ -10,17 +12,21 @@ const plantsForCompany = (empCod, companyName = '') => {
   const normalizedName = String(companyName).trim().toUpperCase();
   const ids = [];
   if (Number(empCod) === 1 || normalizedName.includes('ROSARIO') || normalizedName.includes('PROCESADORA DE ALIMENTOS DEL SUR')) ids.push('rosario');
-  if (normalizedName.includes('SAN VICENTE')) ids.push('san-vicente');
+  if (Number(empCod) === SAN_VICENTE_COMPANY_CODE || normalizedName.includes('SAN VICENTE')) ids.push('san-vicente');
   if (normalizedName.includes('LO MIRANDA')) ids.push('lo-miranda');
   return PLANTS.filter((plant) => ids.includes(plant.id));
 };
+
+const companyDisplayName = (empCod, companyName = '') =>
+  plantsForCompany(empCod, companyName)[0]?.name || String(companyName || '').trim() || `Empresa ${empCod}`;
 
 const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
 
 const normalizeDashboardQuery = (query = {}) => {
   const from = query.from ? String(query.from).trim() : null;
   const to = query.to ? String(query.to).trim() : null;
-  const plant = query.plant ? String(query.plant).trim().toLowerCase() : 'all';
+  const company = query.company === undefined || query.company === null || query.company === ''
+    ? 'all' : String(query.company).trim().toLowerCase();
 
   if ((from && !validDate(from)) || (to && !validDate(to))) {
     throw new SecurityError(400, 'VALIDATION_ERROR', 'Las fechas deben usar el formato AAAA-MM-DD.');
@@ -28,11 +34,11 @@ const normalizeDashboardQuery = (query = {}) => {
   if (from && to && from > to) {
     throw new SecurityError(400, 'VALIDATION_ERROR', 'La fecha desde no puede ser posterior a la fecha hasta.');
   }
-  if (plant !== 'all' && !PLANTS.some((item) => item.id === plant)) {
+  if (company !== 'all' && (!/^[1-9]\d*$/.test(company) || !Number.isSafeInteger(Number(company)) || Number(company) > 2147483647)) {
     throw new SecurityError(400, 'VALIDATION_ERROR', 'La faenadora indicada no es valida.');
   }
 
-  return { from, to, plant };
+  return { from, to, company: company === 'all' ? 'all' : Number(company) };
 };
 
 const statusLabel = (status) => ({
@@ -45,11 +51,11 @@ const statusLabel = (status) => ({
 
 const percentage = (value) => `${Number(value || 0).toFixed(0)}%`;
 
-const buildBusinessAnalysis = ({ kpis = {}, plants = [], trend = [], topProducts = [] } = {}) => {
+const buildBusinessAnalysis = ({ kpis = {}, companies = [], trend = [], topProducts = [] } = {}) => {
   const orders = Number(kpis.orders || 0);
   const fulfillmentRate = Number(kpis.fulfillmentRate || 0);
-  const activePlants = plants.filter((plant) => Number(plant.amount || 0) > 0).sort((left, right) => right.amount - left.amount);
-  const leadPlant = activePlants[0];
+  const activeCompanies = companies.filter((company) => Number(company.amount || 0) > 0).sort((left, right) => right.amount - left.amount);
+  const leadCompany = activeCompanies[0];
   const leadProduct = topProducts[0];
   const currentPeriod = trend.at(-1);
   const previousPeriod = trend.at(-2);
@@ -60,9 +66,9 @@ const buildBusinessAnalysis = ({ kpis = {}, plants = [], trend = [], topProducts
   const fulfillmentText = orders
     ? `${percentage(fulfillmentRate)} de los pedidos está entregado; ${Number(kpis.pending || 0)} siguen en flujo y ${Number(kpis.cancelled || 0)} están anulados.`
     : 'No hay pedidos en el período seleccionado para medir el cumplimiento operativo.';
-  const plantText = leadPlant
-    ? `${leadPlant.name} concentra ${percentage(kpis.amount ? (Number(leadPlant.amount) / Number(kpis.amount)) * 100 : 0)} del monto solicitado dentro de la información homologada.`
-    : 'No hay monto asociado a una faenadora homologada dentro del período seleccionado.';
+  const companyText = leadCompany
+    ? `${leadCompany.name} concentra ${percentage(kpis.amount ? (Number(leadCompany.amount) / Number(kpis.amount)) * 100 : 0)} del monto solicitado en las empresas autorizadas.`
+    : 'No hay monto asociado a las empresas autorizadas dentro del período seleccionado.';
   const productText = leadProduct
     ? `${leadProduct.name} lidera el valor solicitado, con ${Number(leadProduct.orders || 0)} pedidos y ${Number(leadProduct.quantity || 0)} unidades.`
     : 'No hay productos con movimiento dentro del período seleccionado.';
@@ -74,7 +80,7 @@ const buildBusinessAnalysis = ({ kpis = {}, plants = [], trend = [], topProducts
 
   const conclusions = [
     { id: 'fulfillment', title: 'Cumplimiento operativo', text: fulfillmentText },
-    { id: 'plant', title: 'Concentración por faenadora', text: plantText },
+    { id: 'company', title: 'Concentración por empresa', text: companyText },
     { id: 'product', title: 'Producto líder', text: productText },
     { id: 'trend', title: 'Tendencia reciente', text: trendText }
   ];
@@ -83,23 +89,23 @@ const buildBusinessAnalysis = ({ kpis = {}, plants = [], trend = [], topProducts
     conclusions,
     assistant: {
       mode: 'grounded-zero-cost',
-      welcome: 'Puedo explicar cumplimiento, faenadoras, productos y tendencia usando solamente los datos del filtro actual.',
+      welcome: 'Puedo explicar cumplimiento, empresas, productos y tendencia usando solamente los datos del filtro actual.',
       suggestions: [
         '¿Cómo está el cumplimiento?',
-        '¿Qué faenadora concentra más monto?',
+        '¿Qué empresa concentra más monto?',
         '¿Cuál es el producto líder?',
         '¿Cómo viene la tendencia?'
       ],
       answers: {
         overview: conclusions.map((item) => item.text).join(' '),
         fulfillment: fulfillmentText,
-        plant: plantText,
+        company: companyText,
         product: productText,
         trend: trendText,
-        fallback: 'Puedo responder sobre cumplimiento, faenadoras, productos o tendencia. Prueba una de las preguntas sugeridas.'
+        fallback: 'Puedo responder sobre cumplimiento, empresas, productos o tendencia. Prueba una de las preguntas sugeridas.'
       }
     }
   };
 };
 
-module.exports = { PLANTS, plantsForCompany, normalizeDashboardQuery, statusLabel, buildBusinessAnalysis };
+module.exports = { SAN_VICENTE_COMPANY_CODE, PLANTS, plantsForCompany, companyDisplayName, normalizeDashboardQuery, statusLabel, buildBusinessAnalysis };

@@ -71,8 +71,11 @@ documentos `docs/ai/` actualizados.
 - 55/1/1 `Pedidos Casino`: creación operativa.
 - 55/1/90 `Adm de Pedidos`: permite solicitar por otra persona.
 - 55/5/6 `Historial de Pedidos`: dashboard histórico y detalle.
-- El dashboard ejecutivo principal permanece en `/dashboard/default` y acepta 55/1/1
-  o un programa de consultas 55/5/1–6.
+- Los dashboards usan programas independientes del sistema 2, módulo 1:
+  2/1/1 administrativo, 2/1/2 personal y 2/1/3 Casino.
+- Las tarjetas de accesos directos usan los programas autorizados del sistema 2,
+  módulo 2. La autorización de las rutas de negocio sigue en sus endpoints.
+- Las opciones operativas de Casino se cargan desde sus programas del sistema 55.
 
 Los registros de menú se mantienen con scripts idempotentes en `database/`. No agregar
 una ruta React al menú sin registrar también su programa y middleware backend.

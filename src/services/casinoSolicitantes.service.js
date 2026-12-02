@@ -36,7 +36,7 @@ const list = async (query, context) => {
       RTRIM(C.CecDescripcion) costCenterName,CONVERT(bit,S.SOLActivo) active,
       (SELECT COUNT(*) FROM SSP06OPPedidosPlanta P WHERE P.GECODEMP=S.GECODEMP AND P.PedRutSolicita=S.SOLRut) usageCount
     FROM SSP06MASolicitante S
-    INNER JOIN USUARIOS U ON RTRIM(U.UsuLogin)=RTRIM(S.SOLLogin)
+    INNER JOIN USUARIOS U ON U.GECODEMP=S.GECODEMP AND RTRIM(U.UsuLogin)=RTRIM(S.SOLLogin)
     INNER JOIN FPDivision D ON D.GECODEMP=S.GECODEMP AND D.DivId=S.DivId
     INNER JOIN FPDivisionSub SD ON SD.GECODEMP=S.GECODEMP AND SD.DivId=S.DivId AND SD.SdiId=S.SdiId
     INNER JOIN FPCenCos C ON C.GECODEMP=S.GECODEMP AND C.CecId=S.CecId

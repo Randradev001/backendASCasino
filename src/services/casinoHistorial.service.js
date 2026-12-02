@@ -14,6 +14,22 @@ const assertCompany = (context) => {
   return empCod;
 };
 
+const resolveScope = async (pool, context, empCod) => {
+  if (context?.fullAccess === true) return { fullAccess: true, rut: null };
+  const login = clean(context?.login).toUpperCase();
+  if (!login) throw new SecurityError(401, 'UNAUTHENTICATED', 'La sesión no es válida.');
+  const identity = (await pool.request().input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login).query(`
+    SELECT TOP (1) U.UsuRut FROM USUARIOS U
+    INNER JOIN SEGUSUEMP E ON E.GECODEMP=U.GECODEMP AND RTRIM(E.UsuLogin)=RTRIM(U.UsuLogin)
+    WHERE U.GECODEMP=@empCod AND RTRIM(U.UsuLogin)=@login AND E.UsuEstado=1;
+  `)).recordset[0];
+  const rut = numeric(identity?.UsuRut);
+  if (!Number.isInteger(rut) || rut < 1) throw new SecurityError(409, 'USER_NOT_LINKED', 'El usuario no tiene un RUT asociado.');
+  return { fullAccess: false, rut };
+};
+
+const bindScope = (request, scope) => scope.fullAccess ? request : request.input('rut', sql.Int, scope.rut);
+
 const bindHistory = (request, filters, empCod) => {
   request.input('empCod', sql.Int, empCod).input('offset', sql.Int, filters.offset).input('pageSize', sql.Int, filters.pageSize);
   if (filters.from) request.input('from', sql.Date, filters.from);
@@ -28,8 +44,9 @@ const bindHistory = (request, filters, empCod) => {
   return request;
 };
 
-const historyWhere = (filters) => [
+const historyWhere = (filters, scope) => [
   'P.GECODEMP=@empCod',
+  scope.fullAccess ? null : 'P.PedRutSolicita=@rut',
   filters.from ? 'P.PEDFechaCrea>=@from' : null,
   filters.to ? 'P.PEDFechaCrea<DATEADD(day,1,@to)' : null,
   filters.status !== null ? 'P.PedEstadoIngreso=@status' : null,
@@ -42,7 +59,7 @@ const historyWhere = (filters) => [
     OR RTRIM(ISNULL(PE.PernombreCom,'')) LIKE @search)` : null
 ].filter(Boolean).join(' AND ');
 
-const historyCte = (filters) => `
+const historyCte = (filters, scope) => `
   WITH FilteredLines AS (
     SELECT P.PEDNumero,P.PEDDescripcion,P.PEDFechaCrea,P.pedfechaEntrega,P.PedHHEntrega,
            P.PedEstadoIngreso,P.CASICod,P.DESTICod,P.Mot6Cod,RTRIM(P.PEDSolicita) PEDSolicita,
@@ -59,16 +76,22 @@ const historyCte = (filters) => `
       ON T.GECODEMP=PR.GECODEMP AND T.TPPRCod=PR.TPPRCod
     LEFT JOIN SSP06VWSolicitanteHistorico PE
       ON PE.GECODEMP=P.GECODEMP AND PE.PerRut=P.PedRutSolicita
-    WHERE ${historyWhere(filters)}
+    WHERE ${historyWhere(filters, scope)}
   )`;
 
 const getHistory = async (query, context) => {
   const empCod = assertCompany(context);
   const filters = normalizeHistoryQuery(query);
   const pool = await getPool();
-  const cte = historyCte(filters);
+  const scope = await resolveScope(pool, context, empCod);
+  const cte = historyCte(filters, scope);
+  const catalogScope = scope.fullAccess ? '' : ' AND EXISTS (SELECT 1 FROM SSP06OPPedidosPlanta P WHERE P.GECODEMP=@empCod AND P.PedRutSolicita=@rut AND P.CASICod=C.CASICod)';
+  const destinationScope = scope.fullAccess ? '' : ' AND EXISTS (SELECT 1 FROM SSP06OPPedidosPlanta P WHERE P.GECODEMP=@empCod AND P.PedRutSolicita=@rut AND P.DESTICod=DE.DESTICod)';
+  const motiveScope = scope.fullAccess ? '' : ' AND EXISTS (SELECT 1 FROM SSP06OPPedidosPlanta P WHERE P.GECODEMP=@empCod AND P.PedRutSolicita=@rut AND P.Mot6Cod=M.Mot6Cod)';
+  const productScope = scope.fullAccess ? '' : ' AND EXISTS (SELECT 1 FROM SSP06OPPedidosPlanta P INNER JOIN SSP06OPPedidosPlantaDet D ON D.GECODEMP=P.GECODEMP AND D.PEDNumero=P.PEDNumero WHERE P.GECODEMP=@empCod AND P.PedRutSolicita=@rut AND D.PRODCodigo=PR.PRODCodigo)';
+  const categoryScope = scope.fullAccess ? '' : ' AND EXISTS (SELECT 1 FROM SSP06MAProducto PR INNER JOIN SSP06OPPedidosPlantaDet D ON D.GECODEMP=PR.GECODEMP AND D.PRODCodigo=PR.PRODCodigo INNER JOIN SSP06OPPedidosPlanta P ON P.GECODEMP=D.GECODEMP AND P.PEDNumero=D.PEDNumero WHERE P.GECODEMP=@empCod AND P.PedRutSolicita=@rut AND PR.TPPRCod=T.TPPRCod)';
   const [result, catalogs] = await Promise.all([
-    bindHistory(pool.request(), filters, empCod).query(`
+    bindScope(bindHistory(pool.request(), filters, empCod), scope).query(`
       ${cte}
       SELECT COUNT(DISTINCT PEDNumero) Orders,
              COUNT(DISTINCT CASE WHEN PedEstadoIngreso=3 THEN PEDNumero END) Delivered,
@@ -116,12 +139,12 @@ const getHistory = async (query, context) => {
       ORDER BY CreatedAt DESC,F.PEDNumero DESC
       OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
     `),
-    pool.request().input('empCod', sql.Int, empCod).query(`
-      SELECT CASICod,RTRIM(CASINom) Name FROM SSP06MACasinosPlanta WHERE GECODEMP=@empCod ORDER BY CASINom;
-      SELECT DESTICod,RTRIM(DESTINom) Name FROM SSP06MADestinosPlanta WHERE GECODEMP=@empCod ORDER BY DESTINom;
-      SELECT Mot6Cod,RTRIM(Mot6Descrip) Name FROM SSP06MAMotivoPedidos WHERE GECODEMP=@empCod ORDER BY Mot6Descrip;
-      SELECT TPPRCod,RTRIM(TPPRNombre) Name FROM SSP06MATPProducto WHERE GECODEMP=@empCod ORDER BY TPPROrden,TPPRNombre;
-      SELECT PRODCodigo,TPPRCod,RTRIM(ProdNombre) Name FROM SSP06MAProducto WHERE GECODEMP=@empCod ORDER BY ProdNombre;
+    bindScope(pool.request().input('empCod', sql.Int, empCod), scope).query(`
+      SELECT C.CASICod,RTRIM(C.CASINom) Name FROM SSP06MACasinosPlanta C WHERE C.GECODEMP=@empCod${catalogScope} ORDER BY C.CASINom;
+      SELECT DE.DESTICod,RTRIM(DE.DESTINom) Name FROM SSP06MADestinosPlanta DE WHERE DE.GECODEMP=@empCod${destinationScope} ORDER BY DE.DESTINom;
+      SELECT M.Mot6Cod,RTRIM(M.Mot6Descrip) Name FROM SSP06MAMotivoPedidos M WHERE M.GECODEMP=@empCod${motiveScope} ORDER BY M.Mot6Descrip;
+      SELECT T.TPPRCod,RTRIM(T.TPPRNombre) Name FROM SSP06MATPProducto T WHERE T.GECODEMP=@empCod${categoryScope} ORDER BY T.TPPROrden,T.TPPRNombre;
+      SELECT PR.PRODCodigo,PR.TPPRCod,RTRIM(PR.ProdNombre) Name FROM SSP06MAProducto PR WHERE PR.GECODEMP=@empCod${productScope} ORDER BY PR.ProdNombre;
     `)
   ]);
 
@@ -142,7 +165,7 @@ const getHistory = async (query, context) => {
   };
 
   return {
-    metadata: { generatedAt: new Date().toISOString(), company: empCod, filters },
+    metadata: { generatedAt: new Date().toISOString(), company: empCod, scope: scope.fullAccess ? 'all' : 'own', filters },
     kpis,
     typeCounters,
     productCounters,
@@ -173,7 +196,8 @@ const getOrderDetail = async (numberValue, context) => {
   const orderNumber = Number(numberValue);
   if (!Number.isInteger(orderNumber) || orderNumber < 1) throw new SecurityError(400, 'VALIDATION_ERROR', 'El numero de pedido no es valido.');
   const pool = await getPool();
-  const result = await pool.request().input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login).input('orderNumber', sql.Decimal(10, 0), orderNumber).query(`
+  const scope = await resolveScope(pool, context, empCod);
+  const result = await bindScope(pool.request().input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login).input('orderNumber', sql.Decimal(10, 0), orderNumber), scope).query(`
     SELECT P.PEDNumero,P.PEDDescripcion,P.PEDFechaCrea,P.pedfechaEntrega,P.PedHHEntrega,P.PedEstadoIngreso,
            P.PedRutSolicita,RTRIM(P.PEDSolicita) PEDSolicita,RTRIM(ISNULL(PE.PernombreCom,'')) RequesterName,
            RTRIM(ISNULL(C.CASINom,'Casino sin nombre')) Casino,RTRIM(ISNULL(DE.DESTINom,'Destino sin nombre')) Destination,
@@ -188,7 +212,7 @@ const getOrderDetail = async (numberValue, context) => {
     LEFT JOIN SSP06MAMotivoPedidos M ON M.GECODEMP=P.GECODEMP AND M.Mot6Cod=P.Mot6Cod
     LEFT JOIN SSP06OPEvalPedidoCasino E ON E.GECODEMP=P.GECODEMP AND E.EVPedCod=1 AND E.PEDNumero=P.PEDNumero
     LEFT JOIN USUARIOS U ON U.GECODEMP=@empCod AND RTRIM(U.UsuLogin)=@login
-    WHERE P.GECODEMP=@empCod AND P.PEDNumero=@orderNumber;
+    WHERE P.GECODEMP=@empCod AND P.PEDNumero=@orderNumber${scope.fullAccess ? '' : ' AND P.PedRutSolicita=@rut'};
 
     SELECT D.PRODCodigo,RTRIM(ISNULL(PR.ProdNombre,'Producto sin nombre')) ProductName,
            RTRIM(ISNULL(T.TPPRNombre,'Sin tipo')) TypeName,D.PED1Cantidad,D.PED1Precio,D.PED1FechaEnt,
@@ -202,6 +226,7 @@ const getOrderDetail = async (numberValue, context) => {
     LEFT JOIN FPDivisionSub FS ON FS.GECODEMP=D.GECODEMP AND FS.DivId=D.DivId AND FS.SdiId=D.SdiId
     LEFT JOIN FPCenCos FC ON FC.GECODEMP=D.GECODEMP AND FC.CecId=D.CecId
     WHERE D.GECODEMP=@empCod AND D.PEDNumero=@orderNumber
+      AND EXISTS (SELECT 1 FROM SSP06OPPedidosPlanta P WHERE P.GECODEMP=D.GECODEMP AND P.PEDNumero=D.PEDNumero${scope.fullAccess ? '' : ' AND P.PedRutSolicita=@rut'})
     ORDER BY T.TPPROrden,PR.ProdNombre;
   `);
   const header = result.recordsets[0]?.[0];

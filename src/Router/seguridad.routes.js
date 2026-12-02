@@ -28,18 +28,21 @@ router.post('/verificar-acceso', authContext, verifyPermission);
 router.get('/resumen', authContext, requireSecurityAdmin, SeguridadResumenController.summary);
 
 const companyCrudPermission = { sistema: 1, modulo: 1, programa: 1 };
-router.get('/catalogos/empresas', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.list);
-router.post('/catalogos/empresas/insert', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.insert);
-router.put('/catalogos/empresas/update', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.update);
-router.patch('/catalogos/empresas/update', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.update);
-router.delete('/catalogos/empresas/delete', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.remove);
+router.get('/catalogos/empresas', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.listCompanies);
+router.post('/catalogos/empresas/insert', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.insertCompany);
+router.put('/catalogos/empresas/update', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.updateCompany);
+router.patch('/catalogos/empresas/update', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.updateCompany);
+router.delete('/catalogos/empresas/delete', authContext, requirePermission(companyCrudPermission), SeguridadCatalogosController.removeCompany);
 
 router.use('/catalogos', authContext, requireSecurityAdmin);
 router.get('/catalogos', SeguridadCatalogosController.metadata);
+router.get('/catalogos/empresas-disponibles', SeguridadCatalogosController.listSecurityCompanies);
 router.get('/catalogos/roles/:role/permisos', SeguridadCatalogosController.getRolePermissions);
 router.put('/catalogos/roles/:role/permisos', SeguridadCatalogosController.saveRolePermissions);
 router.post('/catalogos/roles/:role/reaplicar', SeguridadCatalogosController.reapplyRolePermissions);
+router.post('/catalogos/roles/:role/reaplicar-por-empresa', SeguridadCatalogosController.reapplyRolePermissionsForCompany);
 router.get('/catalogos/usuarios/:login/roles', SeguridadCatalogosController.getUserRoles);
+router.get('/catalogos/usuarios-por-empresa/:login/roles', SeguridadCatalogosController.getUserRolesForCompany);
 router.get('/catalogos/usuarios/:login/asignaciones', SeguridadCatalogosController.getUserAssignments);
 router.get('/catalogos/usuarios/:login/asignaciones/:system', SeguridadCatalogosController.getSystemAssignments);
 router.put('/catalogos/usuarios/:login/asignaciones/:system', SeguridadCatalogosController.saveSystemAssignments);

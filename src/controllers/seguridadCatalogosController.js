@@ -22,10 +22,17 @@ const list = execute((req) => service.list(req.params.catalog, req.query, req.co
 const insert = execute((req) => service.insert(req.params.catalog, req.body || {}, req.context));
 const update = execute((req) => service.update(req.params.catalog, req.body || {}, req.context));
 const remove = execute((req) => service.remove(req.params.catalog, req.body || {}, req.context));
+const listCompanies = execute((req) => service.list('empresas', req.query, req.context));
+const insertCompany = execute((req) => service.insert('empresas', req.body || {}, req.context));
+const updateCompany = execute((req) => service.update('empresas', req.body || {}, req.context));
+const removeCompany = execute((req) => service.remove('empresas', req.body || {}, req.context));
+const listSecurityCompanies = execute(() => service.listSecurityCompanies());
 const getRolePermissions = execute((req) => rolesService.getRolePermissions(req.params.role));
 const saveRolePermissions = execute((req) => rolesService.saveRolePermissions(req.params.role, req.body || {}, req.context));
 const reapplyRolePermissions = execute((req) => rolesService.reapplyRolePermissions(req.params.role, req.body || {}, req.context));
 const getUserRoles = execute((req) => rolesService.getUserRoles(req.params.login, req.context));
+const getUserRolesForCompany = execute((req) => rolesService.getUserRolesForCompany(req.params.login, req.query.targetEmpCod, req.context));
+const reapplyRolePermissionsForCompany = execute((req) => rolesService.reapplyRolePermissionsForCompany(req.params.role, req.body || {}, req.context));
 const getUserAssignments = execute((req) => assignmentsService.getUserAssignments(req.params.login, req.context));
 const getSystemAssignments = execute((req) => assignmentsService.getSystemAssignments(req.params.login, req.params.system, req.context));
 const saveSystemAssignments = execute((req) => assignmentsService.saveSystemAssignments(req.params.login, req.params.system, req.body || {}, req.context));
@@ -36,11 +43,18 @@ module.exports = {
   insert,
   update,
   remove,
+  listCompanies,
+  insertCompany,
+  updateCompany,
+  removeCompany,
+  listSecurityCompanies,
   metadata,
   getRolePermissions,
   saveRolePermissions,
   reapplyRolePermissions,
   getUserRoles,
+  getUserRolesForCompany,
+  reapplyRolePermissionsForCompany,
   getUserAssignments,
   getSystemAssignments,
   saveSystemAssignments

@@ -306,7 +306,7 @@ EXEC(N'CREATE OR ALTER VIEW dbo.SSP06VWSolicitanteHistorico AS
   SELECT S.GECODEMP,S.SOLRut PerRut,U.UsuDV PerDV,
     CONVERT(varchar(130),LTRIM(RTRIM(CONCAT(S.SOLNombres,'' '',S.SOLApellidoPaterno,'' '',S.SOLApellidoMaterno)))) PernombreCom,
     CONVERT(varchar(50),S.SOLEmail) PerEmail,S.DivId,S.SdiId,S.CecId,CASE WHEN S.SOLActivo=1 THEN 1 ELSE 2 END PerEstadoLab
-  FROM dbo.SSP06MASolicitante S INNER JOIN dbo.USUARIOS U ON RTRIM(U.UsuLogin)=RTRIM(S.SOLLogin)
+  FROM dbo.SSP06MASolicitante S INNER JOIN dbo.USUARIOS U ON U.GECODEMP=S.GECODEMP AND RTRIM(U.UsuLogin)=RTRIM(S.SOLLogin)
   UNION ALL
   SELECT P.GECODEMP,P.PerRut,P.PerDV,CONVERT(varchar(130),RTRIM(P.PernombreCom)),CONVERT(varchar(50),RTRIM(P.PerEmail)),P.DivId,P.SdiId,P.CecId,P.PerEstadoLab
   FROM dbo.FPPersonas P WHERE NOT EXISTS (SELECT 1 FROM dbo.SSP06MASolicitante S WHERE S.GECODEMP=P.GECODEMP AND S.SOLRut=P.PerRut);');

@@ -2,12 +2,11 @@
 
 ## Modelo de negocio
 
-La autorizacion sigue la jerarquia original de CONEX:
+La autorización sigue la jerarquía original:
 
 `Empresa -> Usuario -> Sistema -> Modulo -> Programa -> Accion`
 
-- `USUARIOS` identifica globalmente a la persona mediante `UsuLogin`, como en
-  la base CONEX original.
+- `USUARIOS` identifica cada cuenta por `(GECODEMP, UsuLogin)`.
 - `SEGUSUEMP` relaciona el usuario con una o mas empresas y conserva su estado,
   perfil, tipo y empresa principal.
 - `DEFEMP.EmpCod` entrega los datos de empresa; en Seguridad corresponde a
@@ -22,7 +21,13 @@ La autorizacion sigue la jerarquia original de CONEX:
 
 ## Autenticacion
 
-El endpoint `POST /backendDocker/seguridad/login` recibe y valida el RUT completo de la persona. Busca la identidad en `USUARIOS`, obtiene sus empresas habilitadas desde `SEGUSUEMP` y presenta el nombre de `DEFEMP`. El `UsuLogin` se conserva como identidad interna para credenciales, auditoria, roles y permisos. Si todavia no existe una credencial moderna, compara una sola vez con `UsuClave`, tal como hacia `VeriUsu`, y crea un hash `scrypt` global en `SEGUSUCRED`.
+El endpoint `POST /backendDocker/seguridad/login` recibe correo y clave. Busca el
+correo registrado en `USUARIOS.UsuCorreo`, obtiene `UsuLogin` y las empresas
+habilitadas desde `SEGUSUEMP`, y presenta el nombre de `DEFEMP`. La identidad
+interna de credenciales, sesiones, roles y permisos es `(GECODEMP, UsuLogin)`.
+Si todavía no existe una credencial moderna, compara una sola vez con
+`UsuClave`, tal como hacía `VeriUsu`, y crea un hash `scrypt` en `SEGUSUCRED`
+para la empresa de esa cuenta.
 
 La sesion es un token aleatorio en cookie `HttpOnly`. SQL Server guarda solamente su SHA-256 en `SEGSESION`. La empresa de trabajo queda dentro de la sesion y el middleware la publica como `req.context.empCod`; las pantallas no deben pedirla ni enviarla.
 
@@ -99,8 +104,9 @@ La exportacion `APERPSeguridad.xpz` confirma un segundo nivel de administracion:
   la jerarquia de modulos.
 - `ASIGPROG1` se conserva para compatibilidad GX8, pero los niveles crear,
   modificar y eliminar no forman parte de los roles en esta etapa.
-- El backend une dinamicamente los permisos directos del usuario con sus
-  plantillas de rol; no copia ni elimina permisos historicos GX8.
+- El backend une dinámicamente los permisos directos del usuario con sus
+  plantillas de rol. Quitar un rol conserva sus asignaciones directas;
+  `Actualizar rol` elimina las que ya no pertenecen a la plantilla vigente.
 
 `seguridadRoles.service.js` conserva el resultado de negocio de
 `RMAsingarRoles`, `RMAsignaRol`, `RMQuitarRol` y `EliRolporUser`, usando
@@ -118,8 +124,8 @@ rol.
 
 El mismo servicio implementa `permisosRol16` y la finalidad de `ActuRol16`. En
 React se navega por sistema y modulo, pero el rol se arma seleccionando programas.
-Su efecto es inmediato, por lo que actualizar solamente confirma los usuarios
-alcanzados y no reconstruye tablas.
+Su efecto de lectura es inmediato. La acción separada `Actualizar rol` sincroniza
+en una transacción los programas directos de los usuarios alcanzados.
 
 ## Menu autorizado
 

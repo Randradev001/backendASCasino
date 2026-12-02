@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
 const { normalizeWorkbook, calculateDv, initialPasswordForRut } = require('../src/services/casinoCarga.rules');
+const { readWorkbook } = require('../src/services/xlsxReader.service');
 
 const workbook = () => ({
   'Tipo producto': [['Codigo', 'Familia de producto'], ['F1', 'Cafetería']],
@@ -29,4 +32,13 @@ test('rechaza referencias externas inexistentes', () => {
   const result = normalizeWorkbook(source);
   assert.equal(result.valid, false);
   assert.match(result.errors[0].message, /no existe/);
+});
+
+test('el formato descargable contiene instrucciones y las seis pestañas válidas', async () => {
+  const file = await fs.readFile(path.join(__dirname, '../src/templates/Plantilla_Cargas_Casino.xlsx'));
+  const sheets = await readWorkbook(file);
+  assert.match(sheets.Instrucciones[0][0], /Centro de cargas Casino/);
+  const result = normalizeWorkbook(sheets);
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.summary, { categories: 0, requesters: 0, products: 0, casinos: 0, destinations: 0, motives: 0 });
 });

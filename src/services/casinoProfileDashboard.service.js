@@ -12,7 +12,7 @@ const dashboard = async (context, profile) => {
   const pool = await getPool();
   const identity = (await pool.request().input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login).query(`
     SELECT TOP (1) U.UsuRut,(SELECT TOP (1) C.CASICod FROM SSP06MACasinosPlanta C WHERE C.GECODEMP=@empCod AND C.CASIActivo=1 AND C.CASIRut=U.UsuRut ORDER BY C.CASICod) CASICod
-    FROM USUARIOS U INNER JOIN SEGUSUEMP E ON E.GECODEMP=@empCod AND RTRIM(E.UsuLogin)=RTRIM(U.UsuLogin) WHERE RTRIM(U.UsuLogin)=@login;
+    FROM USUARIOS U INNER JOIN SEGUSUEMP E ON E.GECODEMP=U.GECODEMP AND E.GECODEMP=@empCod AND RTRIM(E.UsuLogin)=RTRIM(U.UsuLogin) WHERE RTRIM(U.UsuLogin)=@login;
   `)).recordset[0];
   if (!num(identity?.UsuRut)) throw new SecurityError(409, 'USER_NOT_LINKED', 'El usuario no tiene un RUT asociado.');
   if (profile === 'casino' && !num(identity?.CASICod)) throw new SecurityError(409, 'CASINO_NOT_LINKED', 'El usuario no está asociado a un casino activo.');

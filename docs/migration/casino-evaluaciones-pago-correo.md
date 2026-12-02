@@ -19,6 +19,12 @@ liberan. El encargado del Casino puede liberar o bloquear manualmente después d
 entrega; bloquear exige motivo. Cada transición se registra en
 `SSP06OPPedidosPlantaPagoHistorial` con estado anterior/nuevo, origen, usuario y fecha.
 
+El solicitante abre la evaluación de un pedido entregado desde `Mis pedidos` o desde
+su historial personal. El detalle operativo del Casino enlaza al mismo formulario solo
+si el usuario conectado también es el solicitante. El acceso HTTP admite los programas
+del historial personal; la transacción vuelve a exigir que `PedRutSolicita` coincida
+con `USUARIOS.UsuRut` y que el pedido esté entregado.
+
 ## Estrategia recomendada para correos
 
 No conviene enviar correo dentro de la transacción del pedido: una caída del proveedor

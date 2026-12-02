@@ -38,6 +38,18 @@ const normalizeRows = (rows, fields, label) => {
 
 const moduleKey = ({ SistCod, Modcod }) => `${SistCod}|${Modcod}`;
 const programKey = ({ SistCod, Modcod, ProgCod }) => `${SistCod}|${Modcod}|${ProgCod}`;
+const retainedRoleActions = (actions, programs) => {
+  const selected = new Set(programs.map(programKey));
+  return actions.filter((action) => selected.has(programKey(action)));
+};
+
+const normalizeTargetCompany = (value) => {
+  const empCod = Number(value);
+  if (!Number.isSafeInteger(empCod) || empCod <= 0) {
+    throw new SecurityError(400, 'VALIDATION_ERROR', 'Debe seleccionar una empresa válida.');
+  }
+  return empCod;
+};
 
 const assertRoleExists = async (requestFactory, role) => {
   const result = await requestFactory().input('role', sql.VarChar(10), role)
@@ -117,6 +129,9 @@ const getUserRoles = async (loginValue, context) => {
   };
 };
 
+const getUserRolesForCompany = (loginValue, targetEmpCod, context) =>
+  getUserRoles(loginValue, { ...context, empCod: normalizeTargetCompany(targetEmpCod) });
+
 const getRolePermissions = async (roleValue) => {
   const role = normalizeRole(roleValue);
   const pool = await getPool();
@@ -128,14 +143,23 @@ const getRolePermissions = async (roleValue) => {
     pool.request().query('SELECT SistCod, Modcod, ProgCod, RTRIM(ProgDes) AS ProgDes FROM PROGRAM ORDER BY SistCod, Modcod, ProgCod'),
     pool.request().input('role', sql.VarChar(10), role)
       .query('SELECT SistCod, Modcod, ProgCod FROM ASIGPROG WHERE GECODEMP=0 AND RTRIM(UsuLogin)=@role ORDER BY SistCod, Modcod, ProgCod'),
-    pool.request().input('role', sql.VarChar(10), role)
-      .query('SELECT COUNT(*) AS total FROM URolesPorUser WHERE RTRIM(ROLCod)=@role')
+    pool.request().input('role', sql.VarChar(10), role).query(`
+      SELECT RXU.GECODEMP, RTRIM(RXU.UsuLogin) AS UsuLogin,
+             RTRIM(ISNULL(U.Usunom, '')) AS Usunom,
+             RTRIM(ISNULL(E.GERAZSOC, '')) AS EmpNom
+      FROM URolesPorUser RXU
+      LEFT JOIN USUARIOS U ON U.GECODEMP=RXU.GECODEMP AND RTRIM(U.UsuLogin)=RTRIM(RXU.UsuLogin)
+      LEFT JOIN G_Emp E ON E.GECODEMP=RXU.GECODEMP
+      WHERE RTRIM(RXU.ROLCod)=@role
+      ORDER BY E.GERAZSOC, RXU.GECODEMP, U.Usunom, RXU.UsuLogin
+    `)
   ]);
 
   return {
     data: {
       role: { ROLCod: String(roleRow.ROLCod).trim(), ROLNombre: String(roleRow.ROLNombre || '').trim() },
-      assignedUsers: Number(users.recordset[0]?.total || 0),
+      assignedUsers: users.recordset.length,
+      users: users.recordset,
       systems: systems.recordset,
       modules: modules.recordset,
       programs: programs.recordset,
@@ -169,7 +193,10 @@ const saveRolePermissions = async (roleValue, payload, context) => {
       throw new SecurityError(400, 'INVALID_PROGRAM', 'El rol contiene un programa que no existe.');
     }
 
-    // ASIGPROG1 queda fuera del rol mientras no se migren los niveles de accion.
+    // El editor administra programas; las acciones de programas retenidos se conservan.
+    const existingActions = await transaction.request().input('role', sql.VarChar(10), role)
+      .query('SELECT SistCod,Modcod,ProgCod,ProgOPCod FROM ASIGPROG1 WHERE GECODEMP=0 AND RTRIM(UsuLogin)=@role');
+    const actionsToKeep = retainedRoleActions(existingActions.recordset, [...programMap.values()]);
     await transaction.request().input('role', sql.VarChar(10), role).query(`
       DELETE FROM ASIGPROG1 WHERE GECODEMP=0 AND RTRIM(UsuLogin)=@role;
       DELETE FROM ASIGPROG WHERE GECODEMP=0 AND RTRIM(UsuLogin)=@role;
@@ -185,6 +212,12 @@ const saveRolePermissions = async (roleValue, payload, context) => {
       await transaction.request().input('role', sql.VarChar(10), role).input('actor', sql.VarChar(10), context.login)
         .input('system', sql.Int, program.SistCod).input('module', sql.Int, program.Modcod).input('program', sql.Int, program.ProgCod)
         .query('INSERT INTO ASIGPROG (GECODEMP,UsuLogin,SistCod,Modcod,ProgCod,ProgUsuC) VALUES (0,@role,@system,@module,@program,@actor)');
+    }
+    for (const action of actionsToKeep) {
+      await transaction.request().input('role', sql.VarChar(10), role)
+        .input('system', sql.Int, action.SistCod).input('module', sql.Int, action.Modcod)
+        .input('program', sql.Int, action.ProgCod).input('action', sql.Int, action.ProgOPCod)
+        .query('INSERT INTO ASIGPROG1 (GECODEMP,UsuLogin,SistCod,Modcod,ProgCod,ProgOPCod) VALUES (0,@role,@system,@module,@program,@action)');
     }
 
     const users = await transaction.request().input('role', sql.VarChar(10), role)
@@ -225,12 +258,37 @@ const reapplyRolePermissions = async (roleValue, payload, context) => {
       throw new SecurityError(404, 'ROLE_ASSIGNMENT_NOT_FOUND', 'El usuario no tiene asignado este rol.');
     }
 
+    const syncRequest = transaction.request().input('syncRole', sql.VarChar(10), role);
+    const targetWhere = targetLogin ? ' AND RXU.GECODEMP=@syncEmpCod AND RTRIM(RXU.UsuLogin)=@syncLogin' : '';
+    if (targetLogin) {
+      syncRequest.input('syncEmpCod', sql.Int, context.empCod).input('syncLogin', sql.VarChar(10), targetLogin);
+    }
+    const syncResult = await syncRequest.query(`
+      DELETE AP1
+      FROM ASIGPROG1 AP1
+      INNER JOIN URolesPorUser RXU ON RXU.GECODEMP=AP1.GECODEMP
+        AND RTRIM(RXU.UsuLogin)=RTRIM(AP1.UsuLogin) AND RTRIM(RXU.ROLCod)=@syncRole
+      WHERE 1=1${targetWhere}
+        AND NOT EXISTS (SELECT 1 FROM ASIGPROG RP WHERE RP.GECODEMP=0
+          AND RTRIM(RP.UsuLogin)=@syncRole AND RP.SistCod=AP1.SistCod
+          AND RP.Modcod=AP1.Modcod AND RP.ProgCod=AP1.ProgCod);
+
+      DELETE AP
+      FROM ASIGPROG AP
+      INNER JOIN URolesPorUser RXU ON RXU.GECODEMP=AP.GECODEMP
+        AND RTRIM(RXU.UsuLogin)=RTRIM(AP.UsuLogin) AND RTRIM(RXU.ROLCod)=@syncRole
+      WHERE 1=1${targetWhere}
+        AND NOT EXISTS (SELECT 1 FROM ASIGPROG RP WHERE RP.GECODEMP=0
+          AND RTRIM(RP.UsuLogin)=@syncRole AND RP.SistCod=AP.SistCod
+          AND RP.Modcod=AP.Modcod AND RP.ProgCod=AP.ProgCod);
+    `);
+    const removedDirectPrograms = Number(syncResult.rowsAffected?.[1] || 0);
     await transaction.commit();
     return {
       message: targets.recordset.length === 1
-        ? 'Los permisos efectivos del usuario ya reflejan la plantilla vigente.'
-        : `La plantilla vigente aplica a ${targets.recordset.length} usuarios.`,
-      data: { updatedUsers: targets.recordset.length }
+        ? `Rol actualizado para el usuario. Se eliminaron ${removedDirectPrograms} programas directos obsoletos.`
+        : `La plantilla vigente se sincronizó con ${targets.recordset.length} usuarios. Se eliminaron ${removedDirectPrograms} programas directos obsoletos.`,
+      data: { updatedUsers: targets.recordset.length, removedDirectPrograms }
     };
   } catch (error) {
     await transaction.rollback();
@@ -238,11 +296,21 @@ const reapplyRolePermissions = async (roleValue, payload, context) => {
   }
 };
 
+const reapplyRolePermissionsForCompany = (roleValue, payload, context) => {
+  if (!String(payload?.UsuLogin || '').trim()) {
+    throw new SecurityError(400, 'VALIDATION_ERROR', 'Debe indicar el usuario de la empresa seleccionada.');
+  }
+  return reapplyRolePermissions(roleValue, payload, { ...context, empCod: normalizeTargetCompany(payload?.targetEmpCod) });
+};
+
 module.exports = {
   materializeRolePermissions,
   removeRoleAssignment,
   getUserRoles,
+  getUserRolesForCompany,
   getRolePermissions,
   saveRolePermissions,
-  reapplyRolePermissions
+  reapplyRolePermissions,
+  reapplyRolePermissionsForCompany,
+  retainedRoleActions
 };

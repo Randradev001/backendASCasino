@@ -22,7 +22,7 @@ const analyze = async (buffer, context) => {
     const pool = await getPool();
     const request = pool.request().input('empCod', sql.Int, empCod);
     const parameters = unresolved.map((email, index) => { request.input(`email${index}`, sql.VarChar(50), email); return `@email${index}`; });
-    const existing = await request.query(`SELECT LOWER(RTRIM(U.UsuCorreo)) email FROM USUARIOS U INNER JOIN SEGUSUEMP UE ON UE.UsuLogin=U.UsuLogin AND UE.GECODEMP=@empCod WHERE LOWER(RTRIM(U.UsuCorreo)) IN (${parameters.join(',')})`);
+    const existing = await request.query(`SELECT LOWER(RTRIM(U.UsuCorreo)) email FROM USUARIOS U INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.UsuLogin=U.UsuLogin AND UE.GECODEMP=@empCod WHERE LOWER(RTRIM(U.UsuCorreo)) IN (${parameters.join(',')})`);
     const found = new Set(existing.recordset.map((row) => clean(row.email).toLowerCase()));
     for (const casino of result.data.casinos.filter((item) => !importedEmails.has(item.responsibleEmail) && !found.has(item.responsibleEmail))) {
       result.errors.push({ sheet: 'Casinos', row: casino.row, message: `El responsable ${casino.responsibleEmail} no existe como solicitante o usuario de la empresa.` });
@@ -67,24 +67,25 @@ const upsertOrganization = async (transaction, item, empCod) => {
 const upsertRequester = async (transaction, item, empCod, actor) => {
   const location = await upsertOrganization(transaction, item, empCod);
   const fullName = [item.names, item.paternalSurname, item.maternalSurname].filter(Boolean).join(' ');
-  const user = await new sql.Request(transaction).input('rut', sql.Int, item.rut).query('SELECT TOP(1) RTRIM(UsuLogin) login FROM USUARIOS WHERE UsuRut=@rut');
+  const user = await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('rut', sql.Int, item.rut)
+    .query('SELECT TOP(1) RTRIM(UsuLogin) login FROM USUARIOS WHERE GECODEMP=@empCod AND UsuRut=@rut');
   const login = user.recordset[0]?.login || item.login;
   if (!user.recordset[0]) {
-    await new sql.Request(transaction).input('login', sql.VarChar(10), login).input('rut', sql.Int, item.rut).input('dv', sql.Char(1), item.dv)
+    await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login).input('rut', sql.Int, item.rut).input('dv', sql.Char(1), item.dv)
       .input('name', sql.Char(35), fullName.slice(0, 35)).input('email', sql.Char(50), item.email).input('actor', sql.Char(10), actor)
-      .query(`INSERT USUARIOS(UsuLogin,UsuClave,UsuRut,UsuDV,Usunom,UsuCargo,UsuExpira,usucrea,UsuNseg,UsuCorreo) VALUES(@login,NULL,@rut,@dv,@name,'',NULL,@actor,0,@email)`);
+      .query(`INSERT USUARIOS(GECODEMP,UsuLogin,UsuClave,UsuRut,UsuDV,Usunom,UsuCargo,UsuExpira,usucrea,UsuNseg,UsuCorreo) VALUES(@empCod,@login,NULL,@rut,@dv,@name,'',NULL,@actor,0,@email)`);
   } else {
-    await new sql.Request(transaction).input('login', sql.VarChar(10), login).input('email', sql.Char(50), item.email).input('name', sql.Char(35), fullName.slice(0, 35))
-      .query('UPDATE USUARIOS SET UsuCorreo=@email,Usunom=@name WHERE RTRIM(UsuLogin)=@login');
+    await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login).input('email', sql.Char(50), item.email).input('name', sql.Char(35), fullName.slice(0, 35))
+      .query('UPDATE USUARIOS SET UsuCorreo=@email,Usunom=@name WHERE GECODEMP=@empCod AND RTRIM(UsuLogin)=@login');
   }
-  const credential = await new sql.Request(transaction).input('login', sql.VarChar(10), login)
-    .query('SELECT 1 found FROM SEGUSUCRED WHERE RTRIM(UsuLogin)=@login');
+  const credential = await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login)
+    .query('SELECT 1 found FROM SEGUSUCRED WHERE GECODEMP=@empCod AND RTRIM(UsuLogin)=@login');
   if (!credential.recordset[0]) {
     const modern = await hashPassword(initialPasswordForRut(item.rut));
-    await new sql.Request(transaction).input('login', sql.VarChar(10), login)
+    await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login)
       .input('salt', sql.VarChar(64), modern.salt).input('hash', sql.VarChar(256), modern.hash).query(`
-        INSERT SEGUSUCRED(UsuLogin,PasswordSalt,PasswordHash,MigradoDesdeGX,FechaCambio)
-        VALUES(@login,@salt,@hash,0,SYSUTCDATETIME());
+        INSERT SEGUSUCRED(GECODEMP,UsuLogin,PasswordSalt,PasswordHash,MigradoDesdeGX,FechaCambio)
+        VALUES(@empCod,@login,@salt,@hash,0,SYSUTCDATETIME());
       `);
   }
   await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login).input('active', sql.SmallInt, item.active ? 1 : 0).input('actor', sql.VarChar(10), actor).query(`
@@ -141,7 +142,7 @@ const apply = async (buffer, filename, context) => {
     const casinoIds = new Map();
     for (const item of analysis.data.casinos) {
       const responsible = await new sql.Request(transaction).input('empCod', sql.Int, identity.empCod).input('email', sql.VarChar(50), item.responsibleEmail)
-        .query(`SELECT TOP(1) U.UsuRut rut,RTRIM(U.UsuDV) dv FROM USUARIOS U INNER JOIN SEGUSUEMP UE ON UE.UsuLogin=U.UsuLogin AND UE.GECODEMP=@empCod WHERE LOWER(RTRIM(U.UsuCorreo))=LOWER(@email)`);
+        .query(`SELECT TOP(1) U.UsuRut rut,RTRIM(U.UsuDV) dv FROM USUARIOS U INNER JOIN SEGUSUEMP UE ON UE.GECODEMP=U.GECODEMP AND UE.UsuLogin=U.UsuLogin AND UE.GECODEMP=@empCod WHERE LOWER(RTRIM(U.UsuCorreo))=LOWER(@email)`);
       const person = responsible.recordset[0]; if (!person) throw new SecurityError(400, 'CASINO_RESPONSIBLE_NOT_FOUND', `No existe el responsable ${item.responsibleEmail}.`);
       const existing = await new sql.Request(transaction).input('empCod', sql.Int, identity.empCod).input('external', sql.VarChar(30), item.externalCode)
         .query('SELECT CASICod id FROM SSP06MACasinosPlanta WHERE GECODEMP=@empCod AND CASICodigoExterno=@external');

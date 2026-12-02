@@ -3,31 +3,44 @@
 Última verificación: 2026-11-17.
 
 Todas las rutas backend cuelgan de `/backendDocker`. Salvo login, requieren la cookie de
-sesión. Los códigos de empresa no forman parte del contrato público.
+sesión. Casino obtiene la empresa de la sesión. Solo el CRUD administrativo de usuarios
+por empresa recibe `targetEmpCod` como filtro explícito; no modifica la sesión.
 
-`POST /seguridad/login` recibe `email` y `password`; si hay varias empresas,
-se repite con `empCod` seleccionado. El correo se busca en `USUARIOS.UsuCorreo`.
+`POST /seguridad/login` recibe `email` y `password`; si el correo pertenece a varias
+empresas y la clave valida al menos una cuenta, responde `requiresCompany` y la lista
+de empresas activas. Se repite con `empCod` seleccionado y vuelve a validar la clave
+de esa empresa antes de crear la sesión. Las nuevas altas
+de un mismo usuario exigen el mismo `UsuLogin`, correo y RUT en todas las empresas;
+la edición no permite cambiar el correo o RUT a una combinación distinta. El correo
+se busca en `USUARIOS.UsuCorreo`. Dos cuentas válidas en la misma empresa se rechazan
+como ambiguas; el backend no elige una arbitrariamente. Los datos históricos que
+incumplen la regla todavía pueden elegir empresa en login hasta su regularización.
 
-El dashboard resuelve las plantas desde la empresa activa de la sesión. Su respuesta
-incluye `metadata.availablePlants`; el parámetro opcional `plant` solo acepta una de
-esas plantas o `all`. Una planta perteneciente a otra empresa responde 403.
+El dashboard administrativo resuelve `metadata.availableCompanies` desde el usuario
+de sesión: mismo `UsuLogin`, correo y RUT en `USUARIOS`, acceso activo en
+`SEGUSUEMP` y programa 2/1/1 efectivo en cada empresa. El parámetro opcional
+`company` selecciona una de esas empresas o `all` (predeterminado); una empresa
+no autorizada responde 403. `company` solo filtra el conjunto autorizado y no cambia
+la empresa conectada. `companies` contiene una tarjeta por empresa del filtro, aun
+sin pedidos. KPI, gráficos, pedidos recientes, conclusiones y asistente se calculan
+sobre ese mismo conjunto.
 
 ## Casino
 
 | Método y ruta | Propósito | Permiso efectivo |
 | --- | --- | --- |
-| `GET /casino/bi/pedidos` | Dashboard administrativo global | `ADMINFULL` |
-| `GET /casino/bi/mis-pedidos` | Dashboard de la persona autenticada | 55/1/1 |
-| `GET /casino/bi/casino` | Dashboard del Casino asociado a la sesión | 55/1/10 |
-| `GET /casino/bi/historial` | Indicadores, filtros y listado histórico | 55/5/6 |
-| `GET /casino/bi/pedidos/:numero` | Detalle completo del pedido histórico | 55/5/6 |
+| `GET /casino/bi/pedidos` | Dashboard administrativo global | 2/1/1 |
+| `GET /casino/bi/mis-pedidos` | Dashboard de la persona autenticada | 2/1/2 |
+| `GET /casino/bi/casino` | Dashboard del Casino asociado a la sesión | 2/1/3 |
+| `GET /casino/bi/historial` | Indicadores, filtros y listado histórico: toda la empresa con 55/1/90, pedidos propios en los demás casos | 55/1/90, 55/5/6, 55/1/1, 2/1/2 o 2/2/3 |
+| `GET /casino/bi/pedidos/:numero` | Detalle con el mismo alcance del listado; pedido ajeno responde 404 | 55/1/90, 55/5/6, 55/1/1, 2/1/2 o 2/2/3 |
 | `GET /casino/pedidos/contexto` | Solicitante y catálogos para crear | 55/1/1 |
 | `GET /casino/pedidos/productos/:id/imagen` | Imagen del producto activo de la empresa autenticada | 55/1/1 |
 | `POST /casino/pedidos` | Crear borrador con cabecera y detalle | 55/1/1 |
 | `GET /casino/pedidos/:numero/borrador` | Recuperar un borrador propio | 55/1/1 |
 | `PUT /casino/pedidos/:numero` | Actualizar transaccionalmente un borrador propio | 55/1/1 |
 | `POST /casino/pedidos/:numero/enviar` | Pasar borrador propio a estado 1 | 55/1/1 |
-| `POST /casino/pedidos/:numero/evaluacion` | Evaluar pedido entregado propio y ajustar pago | 55/1/1 |
+| `POST /casino/pedidos/:numero/evaluacion` | Evaluar pedido entregado propio y ajustar pago; el backend exige que el RUT del pedido sea el de sesión | 55/1/90, 55/5/6, 55/1/1, 2/1/2 o 2/2/3 |
 | `GET /casino/solicitudes` | Solicitudes del Casino asociado a la sesión | 55/1/10 |
 | `GET /casino/solicitudes/:numero` | Detalle operacional del mismo Casino | 55/1/10 |
 | `GET /casino/solicitudes/personas/:rut/historial` | Historial de la persona en el mismo Casino | 55/1/10 |
@@ -59,6 +72,7 @@ esas plantas o `all`. Una planta perteneciente a otra empresa responde 403.
 | `POST /casino/correos-procesar` | Procesar un lote bajo demanda | 55/1/92 |
 | `GET/POST /casino/maestros/solicitantes` | Listar y crear solicitantes Casino | 55/10/12 |
 | `PUT/DELETE /casino/maestros/solicitantes/:id` | Editar o eliminar solicitantes sin pedidos | 55/10/12 |
+| `GET /casino/cargas/formato` | Descargar el XLSX vacío con instrucciones y encabezados vigentes | 55/10/13 |
 | `POST /casino/cargas/validar` | Validar una plantilla XLSX sin escribir datos | 55/10/13 |
 | `POST /casino/cargas/importar` | Aplicar la plantilla completa en una transacción | 55/10/13 |
 
@@ -149,7 +163,7 @@ organizacional faltante.
 
 | Método y ruta | Propósito | Protección |
 | --- | --- | --- |
-| `POST /seguridad/login` | Autenticación por RUT y clave | Pública |
+| `POST /seguridad/login` | Autenticación por correo y clave | Pública |
 | `GET /seguridad/session` | Sesión, permisos y menú | Sesión |
 | `GET /seguridad/menu` | Menú autorizado actualizado | Sesión |
 | `POST /seguridad/logout` | Cerrar sesión | Cookie actual |
@@ -158,12 +172,17 @@ organizacional faltante.
 | `GET /seguridad/resumen` | Indicadores de Seguridad | Administrador de Seguridad |
 | `/seguridad/catalogos/empresas*` | CRUD de `G_Emp` | Programa 1/1/1 |
 | `/seguridad/catalogos/*` | CRUD, roles y asignaciones | Administrador de Seguridad |
+| `GET /seguridad/catalogos/empresas-disponibles` | Empresas para el filtro de usuarios | Administrador de Seguridad |
+| `/seguridad/catalogos/usuariosPorEmpresa*` | CRUD de usuarios en `targetEmpCod` | Administrador de Seguridad |
+| `/seguridad/catalogos/rolesUsuariosPorEmpresa*` | Roles del usuario en `targetEmpCod` | Administrador de Seguridad |
+| `GET /seguridad/catalogos/usuarios-por-empresa/:login/roles` | Roles disponibles y asignados del usuario | Administrador de Seguridad |
+| `POST /seguridad/catalogos/roles/:role/reaplicar-por-empresa` | Sincroniza el rol de un usuario en `targetEmpCod` | Administrador de Seguridad |
 
 `requireSecurityAdmin` acepta el rol configurado `ADMINFULL`, logins explícitos o el
 nivel de compatibilidad configurado. El frontend consume `session.security.canManage`,
 pero el backend vuelve a validar cada operación.
 
-La excepción `/seguridad/catalogos/empresas*` se autoriza únicamente con el programa
+La excepción CRUD `/seguridad/catalogos/empresas` se autoriza únicamente con el programa
 1/1/1. Como regla general del módulo Casino, disponer del programa es suficiente para
 el CRUD solicitado; no se exigen permisos adicionales sobre las tablas referenciadas.
 
@@ -171,9 +190,9 @@ el CRUD solicitado; no se exigen permisos adicionales sobre las tablas referenci
 
 | Ruta React | Origen de menú | Resultado |
 | --- | --- | --- |
-| `/dashboard/default` | `Navigation`, solo administrador | Dashboard administrativo |
-| `/dashboard/mis-pedidos` | `Navigation`, 55/1/1 | Dashboard personal |
-| `/dashboard/casino` | `Navigation`, 55/1/10 | Dashboard del Casino |
+| `/dashboard/default` | `Navigation`, programa 2/1/1 | Dashboard administrativo |
+| `/dashboard/mis-pedidos` | `Navigation`, programa 2/1/2 | Dashboard personal |
+| `/dashboard/casino` | `Navigation`, programa 2/1/3 | Dashboard del Casino |
 | `/casino/pedidos/nuevo` | 55/1/1, `ssp.maeSSP06OPPedidosPlanta.aspx` | Nueva solicitud |
 | `/casino/pedidos/historial` | 55/5/6, `react.casinoHistory` | Dashboard histórico |
 | `/casino/solicitudes` | 55/1/10, `react.casinoRequests` | Control operacional del Casino |
@@ -192,9 +211,10 @@ el CRUD solicitado; no se exigen permisos adicionales sobre las tablas referenci
 | `/casino/cargas` | 55/10/13, `react.casinoLoad.center` | Validación e importación XLSX |
 | `/personas` | Llamados GX de Personas | Listado de personas |
 | `/personas/:rut` | Navegación interna | Ficha de persona |
-| `/seguridad/empresas` | Programa 1/1/1 (`/maestros-gx/empresas`) | CRUD de Empresas |
+| `/seguridad/empresas` | Programa 1/1/1 (`/seguridad/empresas`) | CRUD de Empresas |
 | `/seguridad/*` | Llamados GX de Seguridad | Administración protegida |
 
-`frontAS/src/menu-items/authorizedMenu.jsx` es la única traducción entre `ProgNomGX` y
-rutas React. Registrar un programa en SQL sin agregar su traducción no lo hace visible;
-agregar solo la traducción tampoco concede permisos.
+`frontAS/src/menu-items/authorizedMenu.jsx` resuelve `ProgNomGX` a rutas React y
+`shortcuts.jsx` presenta los programas del sistema 2 en el grupo `Navigation`.
+Registrar un programa en SQL sin una ruta React utilizable no lo hace visible;
+agregar solo la ruta tampoco concede permisos.

@@ -30,6 +30,8 @@ documentación distingue el estado actual de ADP Casino de estudios históricos 
     esquema adjunto.
 12. [Evaluaciones, pagos y correo](migration/casino-evaluaciones-pago-correo.md): reglas,
     outbox transaccional, procesador y configuración segura del proveedor.
+13. [Seguridad APERP en Casino](migration/seguridad-aperp-2026-11-30.md): procesos
+    adaptados y migración de identidad pendiente en la base local.
 
 ## Organización
 

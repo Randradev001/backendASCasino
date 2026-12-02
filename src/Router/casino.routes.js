@@ -13,10 +13,17 @@ const loadController = require('../controllers/casinoCargaController');
 const requestersController = require('../controllers/casinoSolicitantesController');
 const multer = require('multer');
 const authContext = require('../middleware/authContext');
-const { requirePermission, requireSecurityAdmin } = require('../middleware/securityAuthorization');
+const { requirePermission, requireAnyPermission } = require('../middleware/securityAuthorization');
 
 const orderPermission = { sistema: 55, modulo: 1, programa: 1 };
 const historyPermission = { sistema: 55, modulo: 5, programa: 6 };
+const historyAccess = requireAnyPermission([
+  { sistema: 55, modulo: 1, programa: 90 },
+  historyPermission,
+  orderPermission,
+  { sistema: 2, modulo: 1, programa: 2 },
+  { sistema: 2, modulo: 2, programa: 3 }
+]);
 const requestsPermission = { sistema: 55, modulo: 1, programa: 10 };
 const masterPermissions = { casinos: 1, destinos: 2, motivos: 3, 'tipos-producto': 10, productos: 11 };
 const requireMasterPermission = requirePermission((req) => ({ sistema: 55, modulo: 10, programa: masterPermissions[req.params.catalogo] }));
@@ -33,17 +40,18 @@ const optionalProductImage = (req, res, next) => {
 };
 
 router.use(authContext);
-router.get('/bi/pedidos', requireSecurityAdmin, biController.dashboard);
-router.get('/bi/mis-pedidos', requirePermission(orderPermission), profileDashboardController.person);
-router.get('/bi/casino', requirePermission(requestsPermission), profileDashboardController.casino);
-router.get('/bi/historial', requirePermission(historyPermission), historyController.history);
-router.get('/bi/pedidos/:numero', requirePermission(historyPermission), historyController.detail);
+router.get('/bi/pedidos', requirePermission({ sistema: 2, modulo: 1, programa: 1 }), biController.dashboard);
+router.get('/bi/mis-pedidos', requirePermission({ sistema: 2, modulo: 1, programa: 2 }), profileDashboardController.person);
+router.get('/bi/casino', requirePermission({ sistema: 2, modulo: 1, programa: 3 }), profileDashboardController.casino);
+router.get('/bi/historial', historyAccess, historyController.history);
+router.get('/bi/pedidos/:numero', historyAccess, historyController.detail);
 router.get('/consultas/descarga-general', requirePermission({ sistema: 55, modulo: 5, programa: 5 }), generalDownloadController.get);
 router.get('/consultas/:consulta', requireReportPermission, reportsController.get);
 router.get('/correos', requirePermission({ sistema: 55, modulo: 1, programa: 92 }), mailController.list);
 router.get('/correos/:id', requirePermission({ sistema: 55, modulo: 1, programa: 92 }), mailController.detail);
 router.post('/correos/:id/reintentar', requirePermission({ sistema: 55, modulo: 1, programa: 92 }), mailController.retry);
 router.post('/correos-procesar', requirePermission({ sistema: 55, modulo: 1, programa: 92 }), mailController.process);
+router.get('/cargas/formato', requirePermission({ sistema: 55, modulo: 10, programa: 13 }), loadController.template);
 router.post('/cargas/validar', requirePermission({ sistema: 55, modulo: 10, programa: 13 }), workbookUpload.single('file'), loadController.validate);
 router.post('/cargas/importar', requirePermission({ sistema: 55, modulo: 10, programa: 13 }), workbookUpload.single('file'), loadController.apply);
 router.get('/maestros/solicitantes', requirePermission({ sistema: 55, modulo: 10, programa: 12 }), requestersController.list);
@@ -56,7 +64,7 @@ router.post('/pedidos', requirePermission(orderPermission), ordersController.cre
 router.get('/pedidos/:numero/borrador', requirePermission(orderPermission), ordersController.draft);
 router.put('/pedidos/:numero', requirePermission(orderPermission), ordersController.update);
 router.post('/pedidos/:numero/enviar', requirePermission(orderPermission), ordersController.send);
-router.post('/pedidos/:numero/evaluacion', requirePermission(orderPermission), evaluationsController.evaluate);
+router.post('/pedidos/:numero/evaluacion', historyAccess, evaluationsController.evaluate);
 router.get('/solicitudes', requirePermission(requestsPermission), requestsController.list);
 router.get('/solicitudes/personas/:rut/historial', requirePermission(requestsPermission), requestsController.personHistory);
 router.get('/solicitudes/:numero', requirePermission(requestsPermission), requestsController.detail);

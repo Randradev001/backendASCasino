@@ -22,7 +22,8 @@ Los roles no reemplazan las tablas `ASIG*`. Funcionan como plantillas:
 ## Decisiones de migracion
 
 - La logica de roles vive en servicios Node; React solo administra y consume.
-- La empresa siempre proviene de la sesion y no se recibe desde el formulario.
+- La empresa de sesión gobierna la operación ordinaria. Solo la copia funcional
+  de Usuarios recibe `targetEmpCod` para administrar una empresa destino.
 - La asignacion y eliminacion del rol son transaccionales.
 - No se copian permisos de rol sobre `ASIG*` del usuario.
 - Al quitar un rol, sus programas dejan de aportar acceso y los permisos GX8
@@ -32,8 +33,9 @@ Los roles no reemplazan las tablas `ASIG*`. Funcionan como plantillas:
 - Las tablas `SecRole*` vacias no se usan como fuente de permisos.
 - El menu se obtiene de `ASIGPROG` y solo expone programas autorizados para la
   empresa activa.
-- `ProgNomGX` se traduce a rutas React mediante un registro explicito; un
-  llamado pendiente de migracion no se publica como enlace.
+- `ProgNomGX` con una URL React absoluta se usa directamente. Los llamados
+  GeneXus de Casino siguen usando el registro de compatibilidad hasta que
+  sus programas se migren a URLs React; los pendientes no se publican.
 
 ## Editor de permisos del rol
 
@@ -50,8 +52,9 @@ Los endpoints administrativos son:
 
 Guardar los programas no copia filas sobre cada usuario. El backend calcula los
 permisos efectivos uniendo sus asignaciones GX8 directas y sus roles vigentes.
-La accion separada de actualizar conserva el punto operativo de `ActuRol16`,
-pero solamente verifica los usuarios alcanzados por el rol.
+La acción separada de actualizar reproduce `ActuRol16`: sincroniza los usuarios
+alcanzados y elimina sus programas directos obsoletos. Guardar la plantilla
+conserva `ASIGPROG1` de los programas que permanecen seleccionados.
 
 Los niveles de programa de `PROGRAM1`, como crear, modificar y eliminar, quedan
 fuera del armado de roles. La tabla se conserva para compatibilidad y para un
@@ -67,10 +70,22 @@ empresa activa, los roles disponibles y los roles ya asignados:
   mediante `RMAsingarRoles`/`RMAsignaRol`;
 - quitar ejecuta `RMQuitarRol`/`EliRolporUser` y conserva permisos entregados por
   otros roles vigentes;
-- la empresa siempre proviene de la sesion;
+- la empresa proviene de la sesión, salvo en la copia funcional de Usuarios;
 - cambiar una asignacion se representa como quitar y agregar, no como modificar
   la clave de `URolesPorUser`.
 
 Esta administracion no reemplaza `ActuRol16`. El recalculo masivo permanece
 como una accion separada, exige confirmacion y se ejecuta en una transaccion
 controlada. La auditoria persistente de esta operacion continua pendiente.
+
+La copia funcional de Usuarios `1/1/7` permite seleccionar `targetEmpCod` para
+consultar, crear, editar o eliminar usuarios y administrar sus roles. En Casino
+se conservan `USUARIOS` y `SEGUSUEMP` como tablas separadas, la clave moderna
+`SEGUSUCRED` y la autenticación por correo. La empresa de sesión no cambia.
+El programa de menú se registra con
+`database/20261130_seguridad_usuarios_empresa.sql`; una colisión en 1/1/7
+detiene el script sin alterar el catálogo. El script exige la migración previa
+de `USUARIOS` y `SEGUSUCRED` a clave compuesta. La cuenta `17526007`, asociada
+a las empresas 1 y 6100, se separó mediante
+`database/20261130_usuarios_empresa_pk_compartida.sql`, conservando inicialmente
+el mismo hash en ambas empresas. La entrada 1/1/7 quedó registrada en la base local.

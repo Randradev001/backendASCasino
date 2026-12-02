@@ -31,7 +31,7 @@ const catalogs = {
       UsuExpira: dateTime(),
       usucrea: text(10, { serverValueOnInsert: 'contextLogin' }),
       UsuNseg: number({ defaultValue: 0 }),
-      UsuCorreo: text(30, { defaultValue: ' ' }),
+      UsuCorreo: text(100, { defaultValue: ' ' }),
       UsuEstado: number({ required: true, defaultValue: 1 }),
       UsuPerfil: text(10, { defaultValue: ' ' }),
       UsuTipo: number({ required: true, defaultValue: 0 })
@@ -137,7 +137,7 @@ const catalogs = {
       ProgCod: number({ required: true, min: 1 }),
       ProgDes: text(35, { required: true }),
       ProgFcrea: date({ serverValueOnInsert: 'serverDate' }),
-      ProgTipo: number({ defaultValue: 0 }),
+      ProgTipo: number({ required: true, defaultValue: 1, choices: [1, 2] }),
       ProgNomGX: text(100, { defaultValue: ' ' }),
       ProgIDmenu: text(20, { defaultValue: ' ' }),
       ProgTarget: text(120, { defaultValue: ' ' })
@@ -278,6 +278,9 @@ const validateValue = (name, field, rawValue, { insert = false } = {}) => {
     const value = Number(rawValue);
     if (!Number.isInteger(value)) throw new SecurityError(400, 'VALIDATION_ERROR', `${name} debe ser entero.`);
     if (field.min !== undefined && value < field.min) throw new SecurityError(400, 'VALIDATION_ERROR', `${name} debe ser mayor o igual a ${field.min}.`);
+    if (field.choices && !field.choices.includes(value)) {
+      throw new SecurityError(400, 'VALIDATION_ERROR', `${name} debe ser uno de estos valores: ${field.choices.join(', ')}.`);
+    }
     return value;
   }
 
@@ -392,6 +395,24 @@ const listUsers = async (query, context) => {
   return { data: result.recordset, meta: { gxObject: 'Usuarios', gxLevel: 1, table: 'USUARIOS' } };
 };
 
+const targetCompany = (value, context) => {
+  const empCod = Number(value);
+  if (!Number.isSafeInteger(empCod) || empCod <= 0) {
+    throw new SecurityError(400, 'VALIDATION_ERROR', 'Debe seleccionar una empresa válida.');
+  }
+  return { ...context, empCod };
+};
+
+const listSecurityCompanies = async () => {
+  const pool = await getPool();
+  const result = await pool.request().query(`
+    SELECT GECODEMP, RTRIM(GERAZSOC) AS GERAZSOC
+    FROM G_Emp
+    ORDER BY GERAZSOC, GECODEMP
+  `);
+  return { data: result.recordset };
+};
+
 const listRoles = async (query, context) => {
   const pool = await getPool();
   const request = pool.request().input('contextCompany', sql.Int, context.empCod);
@@ -419,8 +440,16 @@ const listRoles = async (query, context) => {
 };
 
 const list = async (catalogName, query, context) => {
-  const config = getCatalog(catalogName);
   if (catalogName === 'usuarios') return listUsers(query, context);
+  if (catalogName === 'usuariosPorEmpresa') {
+    const scoped = targetCompany(query?.targetEmpCod, context);
+    const result = await listUsers(query, scoped);
+    return { ...result, data: result.data.map((row) => ({ ...row, targetEmpCod: scoped.empCod })) };
+  }
+  if (catalogName === 'rolesUsuariosPorEmpresa') {
+    return list('rolesUsuarios', query, targetCompany(query?.targetEmpCod, context));
+  }
+  const config = getCatalog(catalogName);
   if (catalogName === 'roles') return listRoles(query, context);
 
   const pool = await getPool();
@@ -472,6 +501,44 @@ const storeModernPassword = async (transaction, empCod, login, password, migrate
     `);
 };
 
+const normalizedEmail = (value) => String(value || '').trim().toLowerCase();
+
+const validateUserEmail = (value) => {
+  const email = String(value || '').trim();
+  if (!email || email.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new SecurityError(400, 'VALIDATION_ERROR', 'UsuCorreo debe contener un correo valido de hasta 100 caracteres.');
+  }
+  return email;
+};
+
+const assertSharedUserIdentity = (identity, existingRows) => {
+  const login = String(identity.UsuLogin || '').trim().toUpperCase();
+  const email = normalizedEmail(identity.UsuCorreo);
+  const rut = Number(identity.UsuRut);
+  if (existingRows.some((row) => String(row.UsuLogin || '').trim().toUpperCase() !== login
+    || normalizedEmail(row.UsuCorreo) !== email || Number(row.UsuRut) !== rut)) {
+    throw new SecurityError(409, 'USER_IDENTITY_CONFLICT', 'El login, correo y RUT deben coincidir con los registros del usuario en todas las empresas.');
+  }
+};
+
+const ensureSharedUserIdentity = async (transaction, identity, exclude) => {
+  const request = transaction.request()
+    .input('login', sql.VarChar(10), String(identity.UsuLogin).trim().toUpperCase())
+    .input('email', sql.VarChar(100), normalizedEmail(identity.UsuCorreo))
+    .input('rut', sql.Int, Number(identity.UsuRut));
+  if (exclude) {
+    request.input('excludeEmpCod', sql.Int, exclude.empCod)
+      .input('excludeLogin', sql.VarChar(10), exclude.login);
+  }
+  const result = await request.query(`
+    SELECT UsuLogin,UsuCorreo,UsuRut FROM USUARIOS WITH (UPDLOCK,HOLDLOCK)
+    WHERE (UPPER(LTRIM(RTRIM(UsuLogin)))=@login
+      OR LOWER(LTRIM(RTRIM(UsuCorreo)))=@email OR UsuRut=@rut)
+      ${exclude ? 'AND NOT (GECODEMP=@excludeEmpCod AND RTRIM(UsuLogin)=@excludeLogin)' : ''}
+  `);
+  assertSharedUserIdentity(identity, result.recordset);
+};
+
 const insertUser = async (payload, context) => {
   const config = catalogs.usuarios;
   const values = {};
@@ -481,6 +548,7 @@ const insertUser = async (payload, context) => {
   if (!isFilled(values.UsuClave) || String(values.UsuClave).length < 8) {
     throw new SecurityError(400, 'VALIDATION_ERROR', 'UsuClave debe tener al menos 8 caracteres.');
   }
+  values.UsuCorreo = validateUserEmail(values.UsuCorreo);
   parseRut(`${values.UsuRut}-${values.UsuDV}`);
 
   const pool = await getPool();
@@ -495,6 +563,7 @@ const insertUser = async (payload, context) => {
     if (duplicate.recordset.length) {
       throw new SecurityError(409, 'DUPLICATE_USER', 'Ya existe un usuario con ese login o RUT.');
     }
+    await ensureSharedUserIdentity(transaction, values);
 
     const company = await transaction.request().input('empCod', sql.Int, context.empCod)
       .query('SELECT TOP (1) 1 AS found FROM DEFEMP WHERE EmpCod=@empCod');
@@ -510,7 +579,7 @@ const insertUser = async (payload, context) => {
       .input('expires', sql.DateTime2, values.UsuExpira)
       .input('creator', sql.VarChar(10), values.usucrea)
       .input('level', sql.Int, values.UsuNseg)
-      .input('email', sql.VarChar(30), values.UsuCorreo)
+      .input('email', sql.VarChar(100), values.UsuCorreo)
       .query(`
         INSERT INTO USUARIOS
           (GECODEMP,UsuLogin,UsuClave,UsuRut,UsuDV,Usunom,UsuCargo,UsuExpira,usucrea,UsuNseg,UsuCorreo)
@@ -542,6 +611,8 @@ const insertUser = async (payload, context) => {
 
 const insert = async (catalogName, payload, context) => {
   if (catalogName === 'usuarios') return insertUser(payload, context);
+  if (catalogName === 'usuariosPorEmpresa') return insertUser(payload, targetCompany(payload?.targetEmpCod, context));
+  if (catalogName === 'rolesUsuariosPorEmpresa') return insert('rolesUsuarios', payload, targetCompany(payload?.targetEmpCod, context));
 
   const config = getCatalog(catalogName);
   const pool = await getPool();
@@ -603,6 +674,10 @@ const updateUser = async (payload, context) => {
       : row[name];
     const values = Object.fromEntries(editable.map((name) => [name, value(name)]));
     parseRut(`${values.UsuRut}-${String(values.UsuDV || '').trim()}`);
+    if (normalizedEmail(values.UsuCorreo) !== normalizedEmail(row.UsuCorreo) || Number(values.UsuRut) !== Number(row.UsuRut)) {
+      values.UsuCorreo = validateUserEmail(values.UsuCorreo);
+      await ensureSharedUserIdentity(transaction, { ...values, UsuLogin: login }, { empCod: context.empCod, login });
+    }
 
     await transaction.request()
       .input('empCod', sql.Int, context.empCod)
@@ -613,7 +688,7 @@ const updateUser = async (payload, context) => {
       .input('position', sql.VarChar(30), String(values.UsuCargo || '').trim())
       .input('expires', sql.DateTime2, values.UsuExpira)
       .input('level', sql.Int, values.UsuNseg)
-      .input('email', sql.VarChar(30), String(values.UsuCorreo || '').trim())
+      .input('email', sql.VarChar(100), String(values.UsuCorreo || '').trim())
       .query(`
         UPDATE USUARIOS SET UsuRut=@rut,UsuDV=@dv,Usunom=@name,UsuCargo=@position,
           UsuExpira=@expires,UsuNseg=@level,UsuCorreo=@email
@@ -649,6 +724,7 @@ const updateUser = async (payload, context) => {
 
 const update = async (catalogName, payload, context) => {
   if (catalogName === 'usuarios') return updateUser(payload, context);
+  if (catalogName === 'usuariosPorEmpresa') return updateUser(payload, targetCompany(payload?.targetEmpCod, context));
 
   const config = getCatalog(catalogName);
   const pool = await getPool();
@@ -767,6 +843,8 @@ const removeUser = async (payload, context) => {
 
 const remove = async (catalogName, payload, context) => {
   if (catalogName === 'usuarios') return removeUser(payload, context);
+  if (catalogName === 'usuariosPorEmpresa') return removeUser(payload, targetCompany(payload?.targetEmpCod, context));
+  if (catalogName === 'rolesUsuariosPorEmpresa') return remove('rolesUsuarios', payload, targetCompany(payload?.targetEmpCod, context));
 
   const config = getCatalog(catalogName);
   const values = {};
@@ -851,4 +929,4 @@ const metadata = () => Object.entries(catalogs).map(([name, config]) => ({
   primaryKey: config.primaryKey
 }));
 
-module.exports = { catalogs, list, insert, update, remove, metadata };
+module.exports = { catalogs, list, insert, update, remove, metadata, listSecurityCompanies, targetCompany, validateUserEmail, assertSharedUserIdentity };
