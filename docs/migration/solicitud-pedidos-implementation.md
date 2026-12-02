@@ -17,7 +17,8 @@ permite iniciar una solicitud y la pantalla de catálogo administra un borrador 
 - Si el administrador 55/1/90 no es solicitante, el contexto carga los catálogos y
   exige elegir uno antes de crear. La ausencia de ficha propia no bloquea el selector.
 - El correlativo se mantiene en `MACorrelativos`, clave `PEDCASINOS`.
-- Estados: 0 borrador, 1 enviado al casino, 3 entregado y 5 anulado.
+- Estados: 0 borrador, 1 enviado al casino, 2 en preparación, 3 entregado,
+  4 recibido y 5 anulado.
 - Los precios y la pertenencia de cada producto al casino se vuelven a validar en el
   backend antes de escribir el encabezado y su nivel detalle.
 - `DivId`, `SdiId` y `CecId` se obtienen de `SSP06MASolicitante`; nunca de React.
@@ -39,6 +40,12 @@ En la experiencia React, `Crear y enviar` muestra un resumen de confirmación an
 escribir. Tras una respuesta exitosa de creación y envío, navega a
 `/casino/pedidos/historial?pedido=<numero>` y el historial abre el detalle. Esta mejora
 no altera la transacción, los estados ni la validación de precios del backend.
+
+El historial ofrece «Modificar» en la fila y el detalle de un pedido en estado 0
+cuando el usuario tiene 55/1/1. La acción abre la pantalla existente con
+`?borrador=<numero>`; allí se recupera y actualiza el pedido mediante los endpoints
+de borrador. El backend conserva las comprobaciones de empresa, estado y propietario,
+con la excepción autorizada de 55/1/90 para administrar pedidos ajenos.
 
 Una ficha de solicitante incompleta no se corrige desde la solicitud. El backend informa exactamente
 si falta división, subdivisión o centro de costo; React bloquea ambos botones de

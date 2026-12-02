@@ -17,6 +17,14 @@ const detail = async (req, res) => {
   try { return res.json(await service.getRequestDetail(req.params.numero, req.context)); } catch (error) { return sendError(res, error); }
 };
 
+const pdf = async (req, res) => {
+  try {
+    const file = await service.getRequestPdf(req.params.numero, req.context);
+    res.type('pdf').set('Cache-Control', 'private, no-store').attachment(file.filename);
+    return res.send(file.content);
+  } catch (error) { return sendError(res, error); }
+};
+
 const personHistory = async (req, res) => {
   try { return res.json(await service.getPersonHistory(req.params.rut, req.context)); } catch (error) { return sendError(res, error); }
 };
@@ -33,4 +41,8 @@ const deliver = async (req, res) => {
   try { return res.json(await service.deliverRequest(req.params.numero, req.context)); } catch (error) { return sendError(res, error); }
 };
 
-module.exports = { list, detail, personHistory, approve, reject, deliver };
+const markAlertSeen = async (req, res) => {
+  try { return res.json(await service.markAlertSeen(req.params.numero, req.context)); } catch (error) { return sendError(res, error); }
+};
+
+module.exports = { list, detail, pdf, personHistory, approve, reject, deliver, markAlertSeen };

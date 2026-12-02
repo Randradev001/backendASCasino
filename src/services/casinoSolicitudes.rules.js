@@ -10,7 +10,7 @@ const optionalInteger = (value, label) => {
 
 const normalizeRequestsQuery = (query = {}) => {
   const status = query.status === 'active' ? 'active' : optionalInteger(query.status, 'El estado');
-  if (status !== null && ![1, 2, 3, 5].includes(status)) {
+  if (status !== null && ![1, 2, 3, 4, 5].includes(status)) {
     if (status !== 'active') throw new SecurityError(400, 'VALIDATION_ERROR', 'El estado no corresponde al flujo del Casino.');
   }
   const page = Math.max(1, optionalInteger(query.page, 'La pagina') || 1);

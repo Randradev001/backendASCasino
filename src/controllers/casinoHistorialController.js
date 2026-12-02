@@ -29,4 +29,20 @@ const detail = async (req, res) => {
   }
 };
 
-module.exports = { history, detail };
+const alert = async (req, res) => {
+  try {
+    return res.json(await service.createOrderAlert(req.params.numero, req.body, historyContext(req)));
+  } catch (error) {
+    return sendError(res, error);
+  }
+};
+
+const receive = async (req, res) => {
+  try {
+    return res.json(await service.markOrderReceived(req.params.numero, historyContext(req)));
+  } catch (error) {
+    return sendError(res, error);
+  }
+};
+
+module.exports = { history, detail, alert, receive };

@@ -63,7 +63,7 @@ documentos `docs/ai/` actualizados.
   como fuente histórica de la ficha de Personas y respaldo de visualización de pedidos antiguos.
 - El solicitante común proviene de `USUARIOS.UsuRut`. Solo 55/1/90 puede escoger otra
   persona de la empresa autenticada.
-- Estados compatibles: 0 borrador, 1 enviado, 2 en preparación, 3 entregado y 5 anulado.
+- Estados compatibles: 0 borrador, 1 enviado, 2 en preparación, 3 entregado, 4 recibido y 5 anulado.
 - La creación de cabecera y detalle debe ser transaccional.
 
 ## Permisos y llamados actuales

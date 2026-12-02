@@ -9,6 +9,13 @@ const optionalInteger = (value, label) => {
   return result;
 };
 
+const normalizeAlertComment = (value) => {
+  if (typeof value !== 'string') throw new SecurityError(400, 'VALIDATION_ERROR', 'Ingrese una glosa para la alerta.');
+  const comment = value.trim();
+  if (!comment || comment.length > 100) throw new SecurityError(400, 'VALIDATION_ERROR', 'La glosa debe tener entre 1 y 100 caracteres.');
+  return comment;
+};
+
 const normalizeHistoryQuery = (query = {}) => {
   const from = query.from ? String(query.from).trim() : null;
   const to = query.to ? String(query.to).trim() : null;
@@ -53,4 +60,4 @@ const buildHistoryInsight = ({ orders, delivered, typeCounters = [], productCoun
   return `${fulfillment.toFixed(0)}% de los pedidos esta entregado. ${leadType} lidera por tipo y ${leadProduct} por unidades. ${comparison}`;
 };
 
-module.exports = { normalizeHistoryQuery, buildHistoryInsight };
+module.exports = { normalizeHistoryQuery, buildHistoryInsight, normalizeAlertComment };

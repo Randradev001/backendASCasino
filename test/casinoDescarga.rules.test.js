@@ -19,5 +19,6 @@ test('acepta cero en control, evaluacion y estado', () => {
 test('rechaza fechas y catalogos cerrados invalidos', () => {
   assert.throws(() => normalizeGeneralDownloadQuery({ from: '2026-02-30' }), (error) => error.code === 'VALIDATION_ERROR');
   assert.throws(() => normalizeGeneralDownloadQuery({ from: '2026-11-02', to: '2026-11-01' }), (error) => error.code === 'VALIDATION_ERROR');
-  assert.throws(() => normalizeGeneralDownloadQuery({ status: '4' }), (error) => error.code === 'VALIDATION_ERROR');
+  assert.equal(normalizeGeneralDownloadQuery({ status: '4' }).status, 4);
+  assert.throws(() => normalizeGeneralDownloadQuery({ status: '6' }), (error) => error.code === 'VALIDATION_ERROR');
 });

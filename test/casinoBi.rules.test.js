@@ -31,6 +31,7 @@ test('presenta nombres conocidos de faenadoras y conserva otras razones sociales
 test('conserva los estados del flujo de pedidos GeneXus', () => {
   assert.equal(statusLabel(1), 'Enviado al casino');
   assert.equal(statusLabel(3), 'Entregado');
+  assert.equal(statusLabel(4), 'Recibido');
   assert.equal(statusLabel(5), 'Anulado');
 });
 

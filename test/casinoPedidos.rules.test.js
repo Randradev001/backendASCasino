@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 
 const {
   normalizeOrderPayload,
+  normalizeOrderPdf,
+  parseOrderBody,
+  MAX_ORDER_PDF_BYTES,
   resolveRequesterRut,
   getMissingRequesterLocationFields,
   buildRequesterLocationError
@@ -34,6 +37,25 @@ test('normaliza el pedido sin aceptar empresa ni precios desde React', () => {
     description: 'Reunion operativa',
     lines: [{ productCode: 111, quantity: 5 }]
   });
+});
+
+test('acepta pedidos JSON y multipart, y rechaza un payload multipart inválido', () => {
+  assert.deepEqual(parseOrderBody(validPayload), validPayload);
+  assert.deepEqual(parseOrderBody({ payload: JSON.stringify(validPayload) }), validPayload);
+  assert.throws(() => parseOrderBody({ payload: '{' }), (error) => error.code === 'VALIDATION_ERROR');
+});
+
+test('acepta un PDF de hasta 3 MiB y rechaza contenido, tipo o tamaño incorrectos', () => {
+  const valid = { originalname: 'respaldo.pdf', mimetype: 'application/pdf', buffer: Buffer.from('%PDF-1.7\ncontenido') };
+  assert.equal(normalizeOrderPdf(null), null);
+  assert.equal(normalizeOrderPdf(valid).filename, 'respaldo.pdf');
+  const exactLimit = Buffer.alloc(MAX_ORDER_PDF_BYTES);
+  exactLimit.write('%PDF-');
+  assert.equal(normalizeOrderPdf({ ...valid, buffer: exactLimit }).content.length, MAX_ORDER_PDF_BYTES);
+  assert.throws(() => normalizeOrderPdf({ ...valid, originalname: 'respaldo.txt' }), (error) => error.code === 'INVALID_ORDER_PDF');
+  assert.throws(() => normalizeOrderPdf({ ...valid, mimetype: 'text/plain' }), (error) => error.code === 'INVALID_ORDER_PDF');
+  assert.throws(() => normalizeOrderPdf({ ...valid, buffer: Buffer.from('archivo falso') }), (error) => error.code === 'INVALID_ORDER_PDF');
+  assert.throws(() => normalizeOrderPdf({ ...valid, buffer: Buffer.alloc(MAX_ORDER_PDF_BYTES + 1) }), (error) => error.code === 'INVALID_ORDER_PDF');
 });
 
 test('permite cantidades digitadas grandes dentro del smallint GeneXus', () => {

@@ -32,6 +32,12 @@ documentación distingue el estado actual de ADP Casino de estudios históricos 
     outbox transaccional, procesador y configuración segura del proveedor.
 13. [Seguridad APERP en Casino](migration/seguridad-aperp-2026-11-30.md): procesos
     adaptados y migración de identidad pendiente en la base local.
+14. [Alertas de pedidos](migration/casino-alerta-pedidos.md): campana del historial,
+    glosa, alcance de permisos y esquema reproducible.
+15. [Recepción de pedidos](migration/casino-recepcion-pedidos.md): transición de
+    entregado a recibido, alcance y compatibilidad de consultas.
+16. [PDF en solicitudes](migration/casino-pedidos-pdf.md): carga opcional y descarga
+    protegida para el Casino.
 
 ## Organización
 

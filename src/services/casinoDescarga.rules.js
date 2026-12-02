@@ -40,7 +40,7 @@ const normalizeGeneralDownloadQuery = (query = {}) => {
     costCenterId: String(query.costCenterId || '').trim().slice(0, 10) || null,
     paymentControl: optionalInteger(query.paymentControl, 'El control de pago', [0, 1, 2]),
     evaluation: optionalInteger(query.evaluation, 'La evaluacion', [0, 1, 2, 3]),
-    status: optionalInteger(query.status, 'El estado', [0, 1, 2, 3, 5]),
+    status: optionalInteger(query.status, 'El estado', [0, 1, 2, 3, 4, 5]),
     q: String(query.q || '').trim().slice(0, 100)
   };
 };

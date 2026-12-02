@@ -60,7 +60,7 @@ const get = async (reportValue, query, context) => {
     JOIN SSP06MAMotivoPedidos M ON M.GECODEMP=P.GECODEMP AND M.Mot6Cod=P.Mot6Cod
     JOIN SSP06VWSolicitanteHistorico F ON F.GECODEMP=P.GECODEMP AND F.PerRut=P.PedRutSolicita
     JOIN FPDivision V ON V.GECODEMP=D.GECODEMP AND V.DivId=D.DivId
-    WHERE P.GECODEMP=@empCod AND P.PedEstadoIngreso=3
+    WHERE P.GECODEMP=@empCod AND P.PedEstadoIngreso IN (3,4)
       AND (@from IS NULL OR D.PED1FechaEnt>=@from)
       AND (@to IS NULL OR D.PED1FechaEnt<DATEADD(day,1,@to))
       AND (@casinoId IS NULL OR P.CASICod=@casinoId)

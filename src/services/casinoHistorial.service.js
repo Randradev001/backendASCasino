@@ -1,7 +1,7 @@
 const { getPool, sql } = require('../conectorMysql/conectorSqlServer');
 const { SecurityError } = require('./seguridad.service');
 const { statusLabel } = require('./casinoBi.rules');
-const { normalizeHistoryQuery, buildHistoryInsight } = require('./casinoHistorial.rules');
+const { normalizeHistoryQuery, buildHistoryInsight, normalizeAlertComment } = require('./casinoHistorial.rules');
 
 const clean = (value) => String(value || '').trim();
 const numeric = (value) => Number(value || 0);
@@ -63,7 +63,9 @@ const historyCte = (filters, scope) => `
   WITH FilteredLines AS (
     SELECT P.PEDNumero,P.PEDDescripcion,P.PEDFechaCrea,P.pedfechaEntrega,P.PedHHEntrega,
            P.PedEstadoIngreso,P.CASICod,P.DESTICod,P.Mot6Cod,RTRIM(P.PEDSolicita) PEDSolicita,
-           P.PedRutSolicita,D.PRODCodigo,D.PED1Cantidad,D.PED1Precio,
+           P.PedRutSolicita,COALESCE(P.PEDAlerta,0) PEDAlerta,RTRIM(ISNULL(P.PEDComenAlert,'')) PEDComenAlert,
+           P.PEDLogAlerta,
+           D.PRODCodigo,D.PED1Cantidad,D.PED1Precio,
            PR.TPPRCod,RTRIM(ISNULL(PR.ProdNombre,'Producto sin nombre')) ProductName,
            RTRIM(ISNULL(T.TPPRNombre,'Sin tipo')) TypeName,
            RTRIM(ISNULL(PE.PernombreCom,'')) RequesterName
@@ -94,7 +96,7 @@ const getHistory = async (query, context) => {
     bindScope(bindHistory(pool.request(), filters, empCod), scope).query(`
       ${cte}
       SELECT COUNT(DISTINCT PEDNumero) Orders,
-             COUNT(DISTINCT CASE WHEN PedEstadoIngreso=3 THEN PEDNumero END) Delivered,
+             COUNT(DISTINCT CASE WHEN PedEstadoIngreso IN (3,4) THEN PEDNumero END) Delivered,
              COUNT(DISTINCT CASE WHEN PedEstadoIngreso IN (0,1,2) THEN PEDNumero END) Pending,
              COUNT(DISTINCT CASE WHEN PedEstadoIngreso=5 THEN PEDNumero END) Cancelled,
              ISNULL(SUM(CONVERT(decimal(18,2),PED1Cantidad)),0) Quantity,
@@ -125,6 +127,7 @@ const getHistory = async (query, context) => {
       ${cte}
       SELECT F.PEDNumero,MAX(F.PEDFechaCrea) CreatedAt,MAX(F.pedfechaEntrega) DeliveryAt,
              MAX(F.PedHHEntrega) DeliveryTime,MAX(F.PedEstadoIngreso) Status,
+             MAX(F.PEDAlerta) Alert,MAX(F.PEDComenAlert) AlertComment,MAX(F.PEDLogAlerta) AlertSeenAt,
              MAX(F.CASICod) CasinoId,RTRIM(ISNULL(MAX(C.CASINom),'Casino sin nombre')) Casino,
              MAX(F.DESTICod) DestinationId,RTRIM(ISNULL(MAX(DE.DESTINom),'Destino sin nombre')) Destination,
              MAX(F.Mot6Cod) MotiveId,RTRIM(ISNULL(MAX(M.Mot6Descrip),'Sin motivo')) Motive,
@@ -176,7 +179,9 @@ const getHistory = async (query, context) => {
       status: Number(row.Status), statusLabel: statusLabel(row.Status), casinoId: numeric(row.CasinoId), casino: clean(row.Casino),
       destinationId: numeric(row.DestinationId), destination: clean(row.Destination), motiveId: numeric(row.MotiveId), motive: clean(row.Motive),
       requesterRut: numeric(row.RequesterRut), requesterName: clean(row.RequesterName), requestedBy: clean(row.RequestedBy),
-      products: numeric(row.Products), quantity: numeric(row.Quantity), amount: numeric(row.Amount)
+      products: numeric(row.Products), quantity: numeric(row.Quantity), amount: numeric(row.Amount),
+      alert: numeric(row.Alert) !== 0, alertStatus: numeric(row.Alert), alertComment: clean(row.AlertComment),
+      alertSeenAt: row.AlertSeenAt || null
     })),
     pagination: { page: filters.page, pageSize: filters.pageSize, total, pages: Math.ceil(total / filters.pageSize) },
     catalogs: {
@@ -185,7 +190,7 @@ const getHistory = async (query, context) => {
       motives: (catalogs.recordsets[2] || []).map((row) => ({ id: numeric(row.Mot6Cod), name: clean(row.Name) })),
       categories: (catalogs.recordsets[3] || []).map((row) => ({ id: numeric(row.TPPRCod), name: clean(row.Name) })),
       products: (catalogs.recordsets[4] || []).map((row) => ({ id: numeric(row.PRODCodigo), categoryId: numeric(row.TPPRCod), name: clean(row.Name) })),
-      statuses: [0, 1, 2, 3, 5].map((id) => ({ id, name: statusLabel(id) }))
+      statuses: [0, 1, 2, 3, 4, 5].map((id) => ({ id, name: statusLabel(id) }))
     }
   };
 };
@@ -202,9 +207,10 @@ const getOrderDetail = async (numberValue, context) => {
            P.PedRutSolicita,RTRIM(P.PEDSolicita) PEDSolicita,RTRIM(ISNULL(PE.PernombreCom,'')) RequesterName,
            RTRIM(ISNULL(C.CASINom,'Casino sin nombre')) Casino,RTRIM(ISNULL(DE.DESTINom,'Destino sin nombre')) Destination,
            RTRIM(ISNULL(M.Mot6Descrip,'Sin motivo')) Motive,P.PEDControlPago,
+           COALESCE(P.PEDAlerta,0) PEDAlerta,RTRIM(ISNULL(P.PEDComenAlert,'')) PEDComenAlert,P.PEDLogAlerta,
            ISNULL(E.EVPedEvaluacion,0) Evaluation,RTRIM(ISNULL(E.EvPedObsUsuario,'')) UserComment,
            RTRIM(ISNULL(E.EVPEDOBSCasino,'')) CasinoComment,E.EVPEDFecha EvaluationAt,
-           CASE WHEN P.PedEstadoIngreso=3 AND P.PedRutSolicita=U.UsuRut THEN 1 ELSE 0 END CanEvaluate
+           CASE WHEN P.PedEstadoIngreso IN (3,4) AND P.PedRutSolicita=U.UsuRut THEN 1 ELSE 0 END CanEvaluate
     FROM SSP06OPPedidosPlanta P
     LEFT JOIN SSP06VWSolicitanteHistorico PE ON PE.GECODEMP=P.GECODEMP AND PE.PerRut=P.PedRutSolicita
     LEFT JOIN SSP06MACasinosPlanta C ON C.GECODEMP=P.GECODEMP AND C.CASICod=P.CASICod
@@ -242,11 +248,66 @@ const getOrderDetail = async (numberValue, context) => {
     deliveryAt: header.pedfechaEntrega, deliveryTime: header.PedHHEntrega, status: Number(header.PedEstadoIngreso),
     statusLabel: statusLabel(header.PedEstadoIngreso), requesterRut: numeric(header.PedRutSolicita), requesterName: clean(header.RequesterName),
     requestedBy: clean(header.PEDSolicita), casino: clean(header.Casino), destination: clean(header.Destination), motive: clean(header.Motive),
-    paymentControl: numeric(header.PEDControlPago),
+    paymentControl: numeric(header.PEDControlPago), alert: numeric(header.PEDAlerta) !== 0,
+    alertStatus: numeric(header.PEDAlerta), alertComment: clean(header.PEDComenAlert), alertSeenAt: header.PEDLogAlerta || null,
     evaluation: { value: numeric(header.Evaluation), userComment: clean(header.UserComment), casinoComment: clean(header.CasinoComment), at: header.EvaluationAt || null },
     canEvaluate: numeric(header.CanEvaluate) === 1,
     lines, quantity: lines.reduce((sum, line) => sum + line.quantity, 0), amount: lines.reduce((sum, line) => sum + line.amount, 0)
   };
 };
 
-module.exports = { getHistory, getOrderDetail };
+const createOrderAlert = async (numberValue, body, context) => {
+  const empCod = assertCompany(context);
+  const orderNumber = Number(numberValue);
+  if (!Number.isInteger(orderNumber) || orderNumber < 1) throw new SecurityError(400, 'VALIDATION_ERROR', 'El numero de pedido no es valido.');
+  const comment = normalizeAlertComment(body?.comment);
+  const pool = await getPool();
+  const scope = await resolveScope(pool, context, empCod);
+  const request = bindScope(pool.request()
+    .input('empCod', sql.Int, empCod)
+    .input('orderNumber', sql.Decimal(10, 0), orderNumber)
+    .input('comment', sql.VarChar(100), comment), scope);
+  const result = await request.query(`
+    UPDATE SSP06OPPedidosPlanta SET PEDAlerta=1,PEDComenAlert=@comment
+    OUTPUT INSERTED.PEDNumero,INSERTED.PEDAlerta,INSERTED.PEDComenAlert
+    WHERE GECODEMP=@empCod AND PEDNumero=@orderNumber AND COALESCE(PEDAlerta,0)=0
+      ${scope.fullAccess ? '' : 'AND PedRutSolicita=@rut'};
+  `);
+  const row = result.recordset?.[0];
+  if (row) return { number: numeric(row.PEDNumero), alert: true, alertStatus: 1, alertComment: clean(row.PEDComenAlert) };
+  const existing = await bindScope(pool.request()
+    .input('empCod', sql.Int, empCod)
+    .input('orderNumber', sql.Decimal(10, 0), orderNumber), scope).query(`
+    SELECT PEDAlerta FROM SSP06OPPedidosPlanta
+    WHERE GECODEMP=@empCod AND PEDNumero=@orderNumber ${scope.fullAccess ? '' : 'AND PedRutSolicita=@rut'};
+  `);
+  if (!existing.recordset?.length) throw new SecurityError(404, 'ORDER_NOT_FOUND', 'El pedido no existe en el historial autorizado.');
+  throw new SecurityError(409, 'ORDER_ALREADY_ALERTED', 'El pedido ya tiene una alerta. Actualice el historial.');
+};
+
+const markOrderReceived = async (numberValue, context) => {
+  const empCod = assertCompany(context);
+  const orderNumber = Number(numberValue);
+  if (!Number.isInteger(orderNumber) || orderNumber < 1) throw new SecurityError(400, 'VALIDATION_ERROR', 'El numero de pedido no es valido.');
+  const pool = await getPool();
+  const scope = await resolveScope(pool, context, empCod);
+  const result = await bindScope(pool.request()
+    .input('empCod', sql.Int, empCod)
+    .input('orderNumber', sql.Decimal(10, 0), orderNumber), scope).query(`
+    UPDATE SSP06OPPedidosPlanta SET PedEstadoIngreso=4
+    OUTPUT INSERTED.PEDNumero
+    WHERE GECODEMP=@empCod AND PEDNumero=@orderNumber AND PedEstadoIngreso=3
+      ${scope.fullAccess ? '' : 'AND PedRutSolicita=@rut'};
+  `);
+  if (result.recordset?.length) return { number: orderNumber, status: 4, statusLabel: statusLabel(4) };
+  const existing = await bindScope(pool.request()
+    .input('empCod', sql.Int, empCod)
+    .input('orderNumber', sql.Decimal(10, 0), orderNumber), scope).query(`
+    SELECT PedEstadoIngreso FROM SSP06OPPedidosPlanta
+    WHERE GECODEMP=@empCod AND PEDNumero=@orderNumber ${scope.fullAccess ? '' : 'AND PedRutSolicita=@rut'};
+  `);
+  if (!existing.recordset?.length) throw new SecurityError(404, 'ORDER_NOT_FOUND', 'El pedido no existe en el historial autorizado.');
+  throw new SecurityError(409, 'ORDER_NOT_DELIVERED', 'Solo se puede marcar como recibido un pedido entregado.');
+};
+
+module.exports = { getHistory, getOrderDetail, createOrderAlert, markOrderReceived };

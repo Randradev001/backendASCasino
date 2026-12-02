@@ -91,7 +91,7 @@ const dashboard = async (query, context) => {
   const result = await request.query(`
     ${cte}
     SELECT COUNT(DISTINCT OrderKey) AS Orders,
-           COUNT(DISTINCT CASE WHEN PedEstadoIngreso=3 THEN OrderKey END) AS Delivered,
+           COUNT(DISTINCT CASE WHEN PedEstadoIngreso IN (3,4) THEN OrderKey END) AS Delivered,
            COUNT(DISTINCT CASE WHEN PedEstadoIngreso IN (0,1,2) THEN OrderKey END) AS Pending,
            COUNT(DISTINCT CASE WHEN PedEstadoIngreso=5 THEN OrderKey END) AS Cancelled,
            ISNULL(SUM(CONVERT(decimal(18,2),PED1Cantidad)),0) AS Quantity,
@@ -103,7 +103,7 @@ const dashboard = async (query, context) => {
     SELECT CompanyCode, COUNT(DISTINCT OrderKey) AS Orders,
            SUM(CONVERT(decimal(18,2),PED1Cantidad)) AS Quantity,
            SUM(CONVERT(decimal(18,2),PED1Cantidad)*PED1Precio) AS Amount,
-           COUNT(DISTINCT CASE WHEN PedEstadoIngreso=3 THEN OrderKey END) AS Delivered,
+           COUNT(DISTINCT CASE WHEN PedEstadoIngreso IN (3,4) THEN OrderKey END) AS Delivered,
            COUNT(DISTINCT CASE WHEN PedEstadoIngreso=5 THEN OrderKey END) AS Cancelled
     FROM Lines GROUP BY CompanyCode ORDER BY Amount DESC;
 

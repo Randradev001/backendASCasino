@@ -1,6 +1,6 @@
 # Estado actual de ADP Casino
 
-Última verificación técnica local: 2026-12-01.
+Última verificación técnica local: 2026-12-02.
 Los datos y validaciones funcionales históricos conservan su fecha 2026-10-16.
 
 ## Alcance activo
@@ -59,6 +59,7 @@ hosts privados durante desarrollo, pero en producción exige la lista `CORS_ORIG
 | Dashboard personal de pedidos | Implementado; programa 2/1/2 y aislado por RUT de sesión | `/dashboard/mis-pedidos` |
 | Dashboard operacional del Casino | Implementado; programa 2/1/3 y aislado por Casino de sesión | `/dashboard/casino` |
 | Crear solicitud Casino | Implementado | `/casino/pedidos/nuevo` |
+| PDF opcional de solicitud | Carga de hasta 3 MiB al crear o editar borradores; bytes y nombre en `SSP06OPPedidosPlanta`; script `database/20261202_casino_pedidos_pdf.sql` aplicado en `BDADP_CASINO` el 2026-12-02 | `/casino/pedidos/nuevo` |
 | Controlar solicitudes del Casino | Implementado; catálogo y tabla aplicados en `BDADP_CASINO` | `/casino/solicitudes` |
 | Historial y detalle de pedidos | Implementado | `/casino/pedidos/historial` |
 | Maestros de Casino | Implementados los cinco CRUD con listados operacionales, filtros, exportaciones y carga de imagen en productos | `/casino/maestros/*` |
@@ -89,6 +90,26 @@ El historial mantiene filtros, listado, detalle, gráfica por tipo y conclusión
 superiores y los contadores visuales por tipo/producto se retiraron para reducir la
 densidad de la pantalla, aunque el contrato backend conserva esos agregados por
 compatibilidad.
+Los pedidos entregados (`PedEstadoIngreso=3`) muestran en el listado una acción para
+confirmar recepción. La confirmación cambia el estado a `4=Recibido` una sola vez, con
+el mismo alcance de permisos del historial. El estado 4 permanece en los indicadores y
+consultas de entregas, y conserva la evaluación y el control de pago.
+La restricción de estados que permite el valor 4 quedó aplicada y verificada en
+`BDADP_CASINO` el 2026-12-02.
+La lista muestra una campana por pedido. Al activarla exige una glosa de 1 a 100
+caracteres, guarda `PEDAlerta=1` y `PEDComenAlert` en `SSP06OPPedidosPlanta`, y presenta
+la campana activa con la glosa consultable. La operación conserva el alcance personal o
+completo del historial y rechaza una segunda activación.
+En `/casino/solicitudes`, “Acciones pendientes” conserva los estados 1 y 2 y suma los
+pedidos del Casino con `PEDAlerta=1`, cualquiera sea su estado. La campana activa en la
+lista abre la glosa `PEDComenAlert` en un cuadro de lectura.
+El cuadro permite marcar la alerta como vista: guarda `PEDAlerta=2` y la fecha y hora
+del servidor en `PEDLogAlerta`. El historial conserva la glosa en modo de lectura y
+distingue la alerta vista para impedir que se active de nuevo. En el popup del historial,
+el estado 2 presenta la glosa bloqueada y la fecha y hora de `PEDLogAlerta`.
+En los filtros “Entregado” y “Todos” de solicitudes, la campana verde “Vista” permite
+consultar nuevamente la glosa y la fecha de `PEDLogAlerta`; ya no ofrece marcarla otra
+vez como vista.
 Desde 2026-12-01, 55/1/90 habilita el historial completo de la empresa conectada.
 Quienes tienen acceso al historial por 55/5/6, 55/1/1, 2/1/2 o la tarjeta 2/2/3 sin
 55/1/90 solo consultan pedidos cuyo `PedRutSolicita` coincide con `USUARIOS.UsuRut`
@@ -174,8 +195,10 @@ El menú dinámico autorizado agrega:
   petición manual por un producto restringido responde 403 sin crear el borrador.
 - El detalle toma división, subdivisión y centro de costo desde `SSP06MASolicitante`.
 - Guardar crea estado 0; enviar cambia a estado 1.
+- El PDF opcional se almacena con la cabecera del pedido. El Casino asociado puede descargarlo desde el detalle de una solicitud enviada; la respuesta fuerza descarga y no ofrece previsualización. El script `database/20261202_casino_pedidos_pdf.sql` se aplicó y reejecutó correctamente en la base local; requiere aplicación en los demás entornos.
 - Un borrador propio puede recuperarse, editarse y guardarse nuevamente desde el
   dashboard personal; empresa, propietario, productos y precios se revalidan en backend.
+- El historial de pedidos muestra «Modificar» para los pedidos en estado 0 cuando el usuario tiene 55/1/1. La acción abre el borrador en `/casino/pedidos/nuevo?borrador=<numero>`; los endpoints existentes vuelven a comprobar empresa, estado y propietario (o 55/1/90).
 - El Casino de la sesión se resuelve por `USUARIOS.UsuRut = SSP06MACasinosPlanta.CASIRut`.
   Con 55/1/10 puede aprobar 1 → 2 confirmando fecha/hora o rechazar 1 → 5 con comentario.
 - Un pedido en preparación puede entregarse 2 → 3. El backend usa la hora del servidor

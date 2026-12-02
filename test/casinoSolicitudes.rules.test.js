@@ -21,6 +21,7 @@ test('normaliza el listado operacional sin aceptar empresa ni casino desde panta
 
 test('permite consultar juntas las solicitudes con acciones pendientes', () => {
   assert.equal(normalizeRequestsQuery({ status: 'active' }).status, 'active');
+  assert.equal(normalizeRequestsQuery({ status: '4' }).status, 4);
 });
 
 test('valida la fecha y hora confirmadas al aprobar', () => {

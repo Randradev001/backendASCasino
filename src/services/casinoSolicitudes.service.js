@@ -67,6 +67,10 @@ const mapOrder = (row) => ({
   products: numeric(row.Products),
   quantity: numeric(row.Quantity),
   amount: numeric(row.Amount),
+  alert: numeric(row.PEDAlerta) === 1,
+  alertStatus: numeric(row.PEDAlerta),
+  alertComment: clean(row.PEDComenAlert),
+  alertSeenAt: row.PEDLogAlerta || null,
   canDecide: numeric(row.PedEstadoIngreso) === 1,
   canDeliver: numeric(row.PedEstadoIngreso) === 2
 });
@@ -89,8 +93,8 @@ const getRequests = async (query, context) => {
   const where = [
     'P.GECODEMP=@empCod',
     'P.CASICod=@casinoId',
-    'P.PedEstadoIngreso<>0',
-    filters.status === 'active' ? 'P.PedEstadoIngreso IN (1,2)' : null,
+    filters.status === 'active' ? null : 'P.PedEstadoIngreso<>0',
+    filters.status === 'active' ? '(P.PedEstadoIngreso IN (1,2) OR COALESCE(P.PEDAlerta,0)=1)' : null,
     Number.isInteger(filters.status) ? 'P.PedEstadoIngreso=@status' : null,
     filters.search ? `(CONVERT(varchar(20),P.PEDNumero) LIKE @search OR CONVERT(varchar(20),P.PedRutSolicita) LIKE @search
       OR RTRIM(ISNULL(PE.PernombreCom,'')) LIKE @search OR RTRIM(ISNULL(DE.DESTINom,'')) LIKE @search)` : null
@@ -100,6 +104,8 @@ const getRequests = async (query, context) => {
     WITH Orders AS (
       SELECT P.PEDNumero,P.PEDFechaCrea,P.pedfechaEntrega,P.PedHHEntrega,P.PedEstadoIngreso,
              P.PedRutSolicita,P.PEDSolicita,P.PEDDescripcion,
+             COALESCE(MAX(P.PEDAlerta),0) PEDAlerta,MAX(RTRIM(ISNULL(P.PEDComenAlert,''))) PEDComenAlert,
+             MAX(P.PEDLogAlerta) PEDLogAlerta,
              MAX(RTRIM(ISNULL(PE.PernombreCom,''))) RequesterName,
              MAX(RTRIM(ISNULL(DE.DESTINom,'Destino sin nombre'))) Destination,
              MAX(RTRIM(ISNULL(M.Mot6Descrip,'Sin motivo'))) Motive,
@@ -119,6 +125,8 @@ const getRequests = async (query, context) => {
     WITH Orders AS (
       SELECT P.PEDNumero,P.PEDFechaCrea,P.pedfechaEntrega,P.PedHHEntrega,P.PedEstadoIngreso,
              P.PedRutSolicita,P.PEDSolicita,P.PEDDescripcion,
+             COALESCE(MAX(P.PEDAlerta),0) PEDAlerta,MAX(RTRIM(ISNULL(P.PEDComenAlert,''))) PEDComenAlert,
+             MAX(P.PEDLogAlerta) PEDLogAlerta,
              MAX(RTRIM(ISNULL(PE.PernombreCom,''))) RequesterName,
              MAX(RTRIM(ISNULL(DE.DESTINom,'Destino sin nombre'))) Destination,
              MAX(RTRIM(ISNULL(M.Mot6Descrip,'Sin motivo'))) Motive,
@@ -146,7 +154,7 @@ const getRequests = async (query, context) => {
     orders: (result.recordsets[1] || []).map(mapOrder),
     serverNow: result.recordsets[2]?.[0]?.ServerNow || null,
     pagination: { page: filters.page, pageSize: filters.pageSize, total, pages: Math.ceil(total / filters.pageSize) },
-    statuses: [1, 2, 3, 5].map((id) => ({ id, name: statusLabel(id) }))
+    statuses: [1, 2, 3, 4, 5].map((id) => ({ id, name: statusLabel(id) }))
   };
 };
 
@@ -158,6 +166,7 @@ const loadScopedDetail = async (executor, session, casino, orderNumber) => reque
   .query(`
     SELECT P.PEDNumero,P.PEDDescripcion,P.PEDFechaCrea,P.pedfechaEntrega,P.PedHHEntrega,P.PedEstadoIngreso,
            P.PedRutSolicita,RTRIM(P.PEDSolicita) PEDSolicita,RTRIM(ISNULL(PE.PernombreCom,'')) RequesterName,
+           COALESCE(P.PEDAlerta,0) PEDAlerta,RTRIM(ISNULL(P.PEDComenAlert,'')) PEDComenAlert,P.PEDLogAlerta,
            RTRIM(ISNULL(C.CASINom,'Casino sin nombre')) Casino,RTRIM(ISNULL(DE.DESTINom,'Destino sin nombre')) Destination,
            RTRIM(ISNULL(M.Mot6Descrip,'Sin motivo')) Motive,RTRIM(ISNULL(X.Decision,'')) Decision,
            RTRIM(ISNULL(X.Comentario,'')) DecisionComment,RTRIM(ISNULL(X.UsuLogin,'')) DecisionBy,X.FechaDecision,
@@ -165,7 +174,8 @@ const loadScopedDetail = async (executor, session, casino, orderNumber) => reque
            RTRIM(ISNULL(Y.Cumplimiento,'')) Cumplimiento,RTRIM(ISNULL(Y.UsuLogin,'')) DeliveredBy,
            P.PEDControlPago,ISNULL(E.EVPedEvaluacion,0) Evaluation,RTRIM(ISNULL(E.EvPedObsUsuario,'')) UserComment,
            RTRIM(ISNULL(E.EVPEDOBSCasino,'')) CasinoComment,E.EVPEDFecha EvaluationAt,
-           CASE WHEN P.PedEstadoIngreso=3 AND P.PedRutSolicita=U.UsuRut THEN 1 ELSE 0 END CanEvaluate
+           CASE WHEN P.PEDArchivoPDF IS NULL THEN 0 ELSE 1 END HasPdf,P.PEDArchivoNombre,
+           CASE WHEN P.PedEstadoIngreso IN (3,4) AND P.PedRutSolicita=U.UsuRut THEN 1 ELSE 0 END CanEvaluate
     FROM SSP06OPPedidosPlanta P
     LEFT JOIN SSP06VWSolicitanteHistorico PE ON PE.GECODEMP=P.GECODEMP AND PE.PerRut=P.PedRutSolicita
     LEFT JOIN SSP06MACasinosPlanta C ON C.GECODEMP=P.GECODEMP AND C.CASICod=P.CASICod
@@ -175,7 +185,8 @@ const loadScopedDetail = async (executor, session, casino, orderNumber) => reque
     LEFT JOIN SSP06OPPedidosPlantaEntrega Y ON Y.GECODEMP=P.GECODEMP AND Y.PEDNumero=P.PEDNumero
     LEFT JOIN SSP06OPEvalPedidoCasino E ON E.GECODEMP=P.GECODEMP AND E.EVPedCod=1 AND E.PEDNumero=P.PEDNumero
     LEFT JOIN USUARIOS U ON U.GECODEMP=@empCod AND RTRIM(U.UsuLogin)=@login
-    WHERE P.GECODEMP=@empCod AND P.CASICod=@casinoId AND P.PEDNumero=@orderNumber;
+    WHERE P.GECODEMP=@empCod AND P.CASICod=@casinoId AND P.PEDNumero=@orderNumber
+      AND P.PedEstadoIngreso<>0;
     SELECT D.PRODCodigo,RTRIM(ISNULL(PR.ProdNombre,'Producto sin nombre')) ProductName,
            RTRIM(ISNULL(T.TPPRNombre,'Sin tipo')) TypeName,D.PED1Cantidad,D.PED1Precio,
            RTRIM(ISNULL(FD.DivDescripcion,'')) Division,RTRIM(ISNULL(FS.SdiDescripcion,'')) Subdivision,
@@ -219,9 +230,56 @@ const getRequestDetail = async (numberValue, context) => {
     paymentControl: numeric(header.PEDControlPago),
     evaluation: { value: numeric(header.Evaluation), userComment: clean(header.UserComment), casinoComment: clean(header.CasinoComment), at: header.EvaluationAt || null },
     canEvaluate: numeric(header.CanEvaluate) === 1,
-    canManagePayment: numeric(header.PedEstadoIngreso) === 3,
+    hasPdf: numeric(header.HasPdf) === 1,
+    pdfName: clean(header.PEDArchivoNombre) || null,
+    canManagePayment: [3, 4].includes(numeric(header.PedEstadoIngreso)),
     lines
   };
+};
+
+const getRequestPdf = async (numberValue, context) => {
+  const session = assertSession(context);
+  const orderNumber = parseOrderNumber(numberValue);
+  const pool = await getPool();
+  const casino = await loadCasinoContext(pool, session);
+  const result = await pool.request()
+    .input('empCod', sql.Int, session.empCod)
+    .input('casinoId', sql.Decimal(10, 0), casino.id)
+    .input('orderNumber', sql.Decimal(10, 0), orderNumber)
+    .query(`SELECT PEDArchivoPDF,PEDArchivoNombre FROM SSP06OPPedidosPlanta
+            WHERE GECODEMP=@empCod AND CASICod=@casinoId AND PEDNumero=@orderNumber
+              AND PedEstadoIngreso<>0`);
+  const row = result.recordset[0];
+  if (!row) throw new SecurityError(404, 'ORDER_NOT_FOUND', 'La solicitud no existe para el casino autenticado.');
+  if (!row.PEDArchivoPDF) throw new SecurityError(404, 'ORDER_PDF_NOT_FOUND', 'La solicitud no tiene un PDF adjunto.');
+  return { content: row.PEDArchivoPDF, filename: clean(row.PEDArchivoNombre) || `solicitud-${orderNumber}.pdf` };
+};
+
+const markAlertSeen = async (numberValue, context) => {
+  const session = assertSession(context);
+  const orderNumber = parseOrderNumber(numberValue);
+  const pool = await getPool();
+  const casino = await loadCasinoContext(pool, session);
+  const request = pool.request()
+    .input('empCod', sql.Int, session.empCod)
+    .input('casinoId', sql.Decimal(10, 0), casino.id)
+    .input('orderNumber', sql.Decimal(10, 0), orderNumber);
+  const result = await request.query(`
+    UPDATE SSP06OPPedidosPlanta
+    SET PEDAlerta=2,PEDLogAlerta=GETDATE()
+    OUTPUT INSERTED.PEDNumero,INSERTED.PEDLogAlerta
+    WHERE GECODEMP=@empCod AND CASICod=@casinoId AND PEDNumero=@orderNumber AND PEDAlerta=1;
+  `);
+  const updated = result.recordset?.[0];
+  if (updated) return { number: numeric(updated.PEDNumero), alert: false, alertStatus: 2, alertSeenAt: updated.PEDLogAlerta };
+  const existing = await pool.request()
+    .input('empCod', sql.Int, session.empCod)
+    .input('casinoId', sql.Decimal(10, 0), casino.id)
+    .input('orderNumber', sql.Decimal(10, 0), orderNumber)
+    .query(`SELECT PEDAlerta FROM SSP06OPPedidosPlanta
+      WHERE GECODEMP=@empCod AND CASICod=@casinoId AND PEDNumero=@orderNumber;`);
+  if (!existing.recordset?.length) throw new SecurityError(404, 'ORDER_NOT_FOUND', 'La solicitud no existe para el casino autenticado.');
+  throw new SecurityError(409, 'ALERT_NOT_ACTIVE', 'La alerta ya fue vista o no está activa. Actualice las solicitudes.');
 };
 
 const getPersonHistory = async (rutValue, context) => {
@@ -385,6 +443,8 @@ const deliverRequest = async (numberValue, context) => {
 module.exports = {
   getRequests,
   getRequestDetail,
+  getRequestPdf,
+  markAlertSeen,
   getPersonHistory,
   approveRequest,
   rejectRequest,

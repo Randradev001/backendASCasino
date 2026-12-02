@@ -341,6 +341,11 @@ CREATE TABLE dbo.SSP06OPPedidosPlanta (
   PedRutSolicita int NOT NULL,
   PEDSwCorreo smallint NOT NULL,
   PEDControlPago smallint NOT NULL,
+  PEDAlerta smallint NULL CONSTRAINT DF_SSP06OPPedidosPlanta_PEDAlerta DEFAULT (0),
+  PEDComenAlert varchar(100) NULL,
+  PEDLogAlerta datetime NULL,
+  PEDArchivoPDF varbinary(max) NULL,
+  PEDArchivoNombre nvarchar(255) NULL,
   CONSTRAINT PK_SSP06OPPedidosPlanta PRIMARY KEY (GECODEMP, PEDNumero),
   CONSTRAINT FK_SSP06OPPedidosPlanta_Destino FOREIGN KEY (GECODEMP, DESTICod)
     REFERENCES dbo.SSP06MADestinosPlanta (GECODEMP, DESTICod),
@@ -348,8 +353,9 @@ CREATE TABLE dbo.SSP06OPPedidosPlanta (
     REFERENCES dbo.SSP06MACasinosPlanta (GECODEMP, CASICod),
   CONSTRAINT FK_SSP06OPPedidosPlanta_Motivo FOREIGN KEY (GECODEMP, Mot6Cod)
     REFERENCES dbo.SSP06MAMotivoPedidos (GECODEMP, Mot6Cod),
-  CONSTRAINT CK_SSP06OPPedidosPlanta_Estado CHECK (PedEstadoIngreso IN (0, 1, 2, 3, 5)),
-  CONSTRAINT CK_SSP06OPPedidosPlanta_Pago CHECK (PEDControlPago IN (0, 1, 2))
+  CONSTRAINT CK_SSP06OPPedidosPlanta_Estado CHECK (PedEstadoIngreso IN (0, 1, 2, 3, 4, 5)),
+  CONSTRAINT CK_SSP06OPPedidosPlanta_Pago CHECK (PEDControlPago IN (0, 1, 2)),
+  CONSTRAINT CK_SSP06OPPedidosPlanta_PDFTamano CHECK (PEDArchivoPDF IS NULL OR DATALENGTH(PEDArchivoPDF) <= 3145728)
 );
 
 CREATE INDEX IX_SSP06OPPedidosPlanta_Casino ON dbo.SSP06OPPedidosPlanta (GECODEMP, CASICod);

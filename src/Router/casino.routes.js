@@ -31,6 +31,14 @@ const reportPermissions = { 'tipo-producto': 1, 'centro-costo': 2, persona: 3, m
 const requireReportPermission = requirePermission((req) => ({ sistema: 55, modulo: 5, programa: reportPermissions[req.params.consulta] }));
 const workbookUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 const productImageUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
+const orderPdfUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 } });
+const optionalOrderPdf = (req, res, next) => {
+  if (!req.is('multipart/form-data')) return next();
+  return orderPdfUpload.single('pdf')(req, res, (error) => {
+    if (!error) return next();
+    return res.status(400).json({ code: 'INVALID_ORDER_PDF', message: error.code === 'LIMIT_FILE_SIZE' ? 'El PDF admite un máximo de 3 MB.' : 'No fue posible procesar el PDF.' });
+  });
+};
 const optionalProductImage = (req, res, next) => {
   if (req.params.catalogo !== 'productos' || !req.is('multipart/form-data')) return next();
   return productImageUpload.single('image')(req, res, (error) => {
@@ -45,6 +53,8 @@ router.get('/bi/mis-pedidos', requirePermission({ sistema: 2, modulo: 1, program
 router.get('/bi/casino', requirePermission({ sistema: 2, modulo: 1, programa: 3 }), profileDashboardController.casino);
 router.get('/bi/historial', historyAccess, historyController.history);
 router.get('/bi/pedidos/:numero', historyAccess, historyController.detail);
+router.post('/bi/pedidos/:numero/alerta', historyAccess, historyController.alert);
+router.post('/bi/pedidos/:numero/recibir', historyAccess, historyController.receive);
 router.get('/consultas/descarga-general', requirePermission({ sistema: 55, modulo: 5, programa: 5 }), generalDownloadController.get);
 router.get('/consultas/:consulta', requireReportPermission, reportsController.get);
 router.get('/correos', requirePermission({ sistema: 55, modulo: 1, programa: 92 }), mailController.list);
@@ -60,17 +70,19 @@ router.put('/maestros/solicitantes/:id', requirePermission({ sistema: 55, modulo
 router.delete('/maestros/solicitantes/:id', requirePermission({ sistema: 55, modulo: 10, programa: 12 }), requestersController.remove);
 router.get('/pedidos/contexto', requirePermission(orderPermission), ordersController.context);
 router.get('/pedidos/productos/:id/imagen', requirePermission(orderPermission), ordersController.image);
-router.post('/pedidos', requirePermission(orderPermission), ordersController.create);
+router.post('/pedidos', requirePermission(orderPermission), optionalOrderPdf, ordersController.create);
 router.get('/pedidos/:numero/borrador', requirePermission(orderPermission), ordersController.draft);
-router.put('/pedidos/:numero', requirePermission(orderPermission), ordersController.update);
+router.put('/pedidos/:numero', requirePermission(orderPermission), optionalOrderPdf, ordersController.update);
 router.post('/pedidos/:numero/enviar', requirePermission(orderPermission), ordersController.send);
 router.post('/pedidos/:numero/evaluacion', historyAccess, evaluationsController.evaluate);
 router.get('/solicitudes', requirePermission(requestsPermission), requestsController.list);
 router.get('/solicitudes/personas/:rut/historial', requirePermission(requestsPermission), requestsController.personHistory);
 router.get('/solicitudes/:numero', requirePermission(requestsPermission), requestsController.detail);
+router.get('/solicitudes/:numero/pdf', requirePermission(requestsPermission), requestsController.pdf);
 router.post('/solicitudes/:numero/aprobar', requirePermission(requestsPermission), requestsController.approve);
 router.post('/solicitudes/:numero/rechazar', requirePermission(requestsPermission), requestsController.reject);
 router.post('/solicitudes/:numero/entregar', requirePermission(requestsPermission), requestsController.deliver);
+router.post('/solicitudes/:numero/alerta/visto', requirePermission(requestsPermission), requestsController.markAlertSeen);
 router.post('/solicitudes/:numero/observacion', requirePermission(requestsPermission), evaluationsController.observe);
 router.post('/solicitudes/:numero/control-pago', requirePermission(requestsPermission), evaluationsController.payment);
 router.get('/maestros/opciones', requirePermission({ sistema: 55, modulo: 10, programa: 11 }), mastersController.options);

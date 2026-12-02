@@ -1,6 +1,6 @@
 # API, rutas y permisos
 
-Última verificación: 2026-11-17.
+Última verificación del contrato de alertas: 2026-12-02.
 
 Todas las rutas backend cuelgan de `/backendDocker`. Salvo login, requieren la cookie de
 sesión. Casino obtiene la empresa de la sesión. Solo el CRUD administrativo de usuarios
@@ -34,15 +34,19 @@ sobre ese mismo conjunto.
 | `GET /casino/bi/casino` | Dashboard del Casino asociado a la sesión | 2/1/3 |
 | `GET /casino/bi/historial` | Indicadores, filtros y listado histórico: toda la empresa con 55/1/90, pedidos propios en los demás casos | 55/1/90, 55/5/6, 55/1/1, 2/1/2 o 2/2/3 |
 | `GET /casino/bi/pedidos/:numero` | Detalle con el mismo alcance del listado; pedido ajeno responde 404 | 55/1/90, 55/5/6, 55/1/1, 2/1/2 o 2/2/3 |
+| `POST /casino/bi/pedidos/:numero/alerta` | Activa una alerta una sola vez y guarda `{ "comment": "glosa" }` (1 a 100 caracteres); conserva el alcance del historial | 55/1/90, 55/5/6, 55/1/1, 2/1/2 o 2/2/3 |
+| `POST /casino/bi/pedidos/:numero/recibir` | Cambia `PedEstadoIngreso` de 3 a 4 si el pedido está en el alcance del historial | 55/1/90, 55/5/6, 55/1/1, 2/1/2 o 2/2/3 |
 | `GET /casino/pedidos/contexto` | Solicitante y catálogos para crear | 55/1/1 |
 | `GET /casino/pedidos/productos/:id/imagen` | Imagen del producto activo de la empresa autenticada | 55/1/1 |
 | `POST /casino/pedidos` | Crear borrador con cabecera y detalle | 55/1/1 |
-| `GET /casino/pedidos/:numero/borrador` | Recuperar un borrador propio | 55/1/1 |
+| `GET /casino/pedidos/:numero/borrador` | Recuperar un borrador propio (o ajeno con 55/1/90), incluido el solicitante seleccionado | 55/1/1 |
 | `PUT /casino/pedidos/:numero` | Actualizar transaccionalmente un borrador propio | 55/1/1 |
 | `POST /casino/pedidos/:numero/enviar` | Pasar borrador propio a estado 1 | 55/1/1 |
 | `POST /casino/pedidos/:numero/evaluacion` | Evaluar pedido entregado propio y ajustar pago; el backend exige que el RUT del pedido sea el de sesión | 55/1/90, 55/5/6, 55/1/1, 2/1/2 o 2/2/3 |
 | `GET /casino/solicitudes` | Solicitudes del Casino asociado a la sesión | 55/1/10 |
 | `GET /casino/solicitudes/:numero` | Detalle operacional del mismo Casino | 55/1/10 |
+| `GET /casino/solicitudes/:numero/pdf` | Descarga el PDF de una solicitud enviada del Casino asociado a la sesión | 55/1/10 |
+| `POST /casino/solicitudes/:numero/alerta/visto` | Cambia `PEDAlerta` de 1 a 2 y registra `PEDLogAlerta` con la hora del servidor | 55/1/10 y Casino asociado |
 | `GET /casino/solicitudes/personas/:rut/historial` | Historial de la persona en el mismo Casino | 55/1/10 |
 | `POST /casino/solicitudes/:numero/aprobar` | Confirmar fecha/hora y cambiar 1 → 2 | 55/1/10 |
 | `POST /casino/solicitudes/:numero/rechazar` | Exigir comentario y cambiar 1 → 5 | 55/1/10 |
@@ -108,6 +112,15 @@ referenciado responde 409 y no elimina en cascada pedidos, productos ni detalles
 El permiso 55/1/10 corresponde al control operacional del Casino. Además del permiso,
 el backend exige que el RUT de `USUARIOS` esté asociado a `CASIRut` para limitar todas
 las lecturas y mutaciones a ese Casino. El navegador no envía `empCod` ni `casinoId`.
+En `GET /casino/solicitudes`, `status=active` reúne pedidos en estados 1 y 2 más los
+que tengan `PEDAlerta=1`, incluso si están en otro estado. Cada fila incluye `alert`,
+`alertStatus`, `alertComment` y `alertSeenAt`. Los filtros de estado “Entregado” y
+“Todos” muestran las alertas vistas (`alertStatus=2`) con su glosa y fecha en el popup.
+Los demás filtros de estado conservan su alcance previo.
+El popup ofrece “Marcar como visto”. Al confirmarlo, el servicio actualiza la alerta
+solo si sigue en estado 1; un pedido ajeno responde 404 y una alerta ya vista o inactiva,
+409. Un pedido visto deja de entrar por alerta en “Acciones pendientes”, aunque puede
+seguir visible allí si su estado es 1 o 2.
 
 ### Crear borrador
 
@@ -126,6 +139,18 @@ El cliente envía solamente:
 }
 ```
 
+`POST /casino/pedidos` y `PUT /casino/pedidos/:numero` siguen aceptando este JSON.
+Para adjuntar un PDF se envía `multipart/form-data` con `payload` (el JSON anterior
+serializado) y `pdf` (un archivo opcional `application/pdf`, máximo 3 MiB). El servidor
+valida extensión, firma `%PDF-` y tamaño. En un borrador, omitir `pdf` conserva el
+archivo anterior; enviar otro lo reemplaza. `GET /casino/pedidos/:numero/borrador`
+retorna `hasPdf` y `pdfName`, sin incluir los bytes.
+
+El detalle `GET /casino/solicitudes/:numero` también retorna `hasPdf` y `pdfName`.
+Solo el endpoint `/pdf` devuelve los bytes, con `Content-Disposition: attachment`;
+no hay previsualización. El endpoint responde 404 si el pedido no corresponde al
+Casino de la sesión, sigue en borrador o no tiene archivo.
+
 No agregar `empCod`, `login`, precios, división, subdivisión o centro de costo. El
 backend los resuelve y valida.
 
@@ -141,10 +166,22 @@ Filtros admitidos: `from`, `to`, `status`, `casinoId`, `destinationId`, `motiveI
 `categoryId`, `productId`, `search`, `page` y `pageSize`. Los tamaños admitidos son 10,
 25 y 50. La respuesta incluye KPI, contadores por tipo y producto, tendencia, conclusión,
 catálogos, pedidos y paginación.
+Los estados son 0 borrador, 1 enviado, 2 en preparación, 3 entregado, 4 recibido y
+5 anulado. El estado 4 sigue contando como entrega para KPI y consultas. Una segunda
+confirmación de recepción responde 409; un pedido fuera del alcance responde 404.
 
 React acepta `/casino/pedidos/historial?pedido=<numero>` para abrir inmediatamente el
 detalle de un pedido recién enviado. Este parámetro no modifica el contrato backend ni
 permite cambiar la empresa de sesión.
+
+El listado entrega `alert` y `alertComment` por pedido. `PEDAlerta` nulo se interpreta
+como 0. Al registrar la alerta, el servicio guarda `PEDAlerta=1` y la glosa en
+`PEDComenAlert`. Un segundo intento responde 409; un pedido fuera del alcance responde
+404. La glosa de una alerta activa se muestra en modo de solo lectura.
+El campo `alertStatus` distingue 0 (sin alerta), 1 (activa) y 2 (vista). El historial
+incluye `alertSeenAt` desde `PEDLogAlerta`. Una alerta vista conserva la glosa en un
+popup de solo lectura, muestra la fecha y hora de lectura y no vuelve a ofrecer el
+formulario de activación.
 
 ## Personas
 

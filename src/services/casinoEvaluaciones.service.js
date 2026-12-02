@@ -29,7 +29,7 @@ const evaluateOwnOrder = async (numberValue, body, context) => {
       SELECT @status=PedEstadoIngreso,@previous=PEDControlPago FROM SSP06OPPedidosPlanta WITH (UPDLOCK,HOLDLOCK)
       WHERE GECODEMP=@empCod AND PEDNumero=@orderNumber AND PedRutSolicita=@rut;
       IF @status IS NULL THROW 51001,'ORDER_NOT_OWNED',1;
-      IF @status<>3 THROW 51002,'ORDER_NOT_DELIVERED',1;
+      IF @status NOT IN (3,4) THROW 51002,'ORDER_NOT_DELIVERED',1;
       IF EXISTS (SELECT 1 FROM SSP06OPEvalPedidoCasino WHERE GECODEMP=@empCod AND EVPedCod=1 AND PEDNumero=@orderNumber)
         UPDATE SSP06OPEvalPedidoCasino SET EVPedEvaluacion=@evaluation,EVPEDFecha=GETDATE(),EVPEDTipo=1,EvPedObsUsuario=@comment
         WHERE GECODEMP=@empCod AND EVPedCod=1 AND PEDNumero=@orderNumber;
@@ -76,7 +76,7 @@ const updateByCasino = async (numberValue, context, payload, mode) => {
       SELECT @status=PedEstadoIngreso,@previous=PEDControlPago FROM SSP06OPPedidosPlanta WITH (UPDLOCK,HOLDLOCK)
       WHERE GECODEMP=@empCod AND CASICod=@casinoId AND PEDNumero=@orderNumber;
       IF @status IS NULL THROW 51003,'ORDER_NOT_SCOPED',1;
-      IF @status<>3 THROW 51002,'ORDER_NOT_DELIVERED',1;
+      IF @status NOT IN (3,4) THROW 51002,'ORDER_NOT_DELIVERED',1;
       UPDATE SSP06OPPedidosPlanta SET PEDControlPago=@paymentControl WHERE GECODEMP=@empCod AND PEDNumero=@orderNumber;
       INSERT SSP06OPPedidosPlantaPagoHistorial(GECODEMP,PEDNumero,EstadoAnterior,EstadoNuevo,Motivo,Origen,UsuLogin,FechaRegistro)
       VALUES(@empCod,@orderNumber,@previous,@paymentControl,@comment,'CASINO',@login,SYSUTCDATETIME());

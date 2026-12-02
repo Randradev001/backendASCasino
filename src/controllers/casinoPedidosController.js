@@ -1,6 +1,7 @@
 const service = require('../services/casinoPedidos.service');
 const { SecurityError } = require('../services/seguridad.service');
 const { hasPermission } = require('../middleware/securityAuthorization');
+const { parseOrderBody, normalizeOrderPdf } = require('../services/casinoPedidos.rules');
 
 const canManageOthers = (req) => hasPermission(req.auth?.permissions || {}, { sistema: 55, modulo: 1, programa: 90 });
 const canAccessRestrictedProducts = (req) => hasPermission(req.auth?.permissions || {}, { sistema: 55, modulo: 1, programa: 91 });
@@ -34,17 +35,18 @@ const image = async (req, res) => {
 const create = async (req, res) => {
   try {
     return res.status(201).json(await service.createDraft(
-      req.body,
+      parseOrderBody(req.body),
       req.context,
       canManageOthers(req),
-      canAccessRestrictedProducts(req)
+      canAccessRestrictedProducts(req),
+      normalizeOrderPdf(req.file)
     ));
   } catch (error) {
     return sendError(res, error);
   }
 };
 const draft = async (req, res) => { try { return res.json(await service.getDraft(req.params.numero, req.context, canManageOthers(req))); } catch (error) { return sendError(res, error); } };
-const update = async (req, res) => { try { return res.json(await service.updateDraft(req.params.numero, req.body, req.context, canManageOthers(req), canAccessRestrictedProducts(req))); } catch (error) { return sendError(res, error); } };
+const update = async (req, res) => { try { return res.json(await service.updateDraft(req.params.numero, parseOrderBody(req.body), req.context, canManageOthers(req), canAccessRestrictedProducts(req), normalizeOrderPdf(req.file))); } catch (error) { return sendError(res, error); } };
 
 const send = async (req, res) => {
   try {

@@ -46,6 +46,7 @@ const statusLabel = (status) => ({
   1: 'Enviado al casino',
   2: 'En preparacion',
   3: 'Entregado',
+  4: 'Recibido',
   5: 'Anulado'
 })[Number(status)] || `Estado ${status}`;
 

@@ -1,5 +1,28 @@
 const { SecurityError } = require('./seguridad.service');
 
+const MAX_ORDER_PDF_BYTES = 3 * 1024 * 1024;
+
+const normalizeOrderPdf = (file) => {
+  if (!file) return null;
+  const filename = String(file.originalname || '').split(/[\\/]/).pop().replace(/[\x00-\x1f\x7f]/g, '').trim();
+  if (!filename || filename.length > 255 || !/\.pdf$/i.test(filename)) {
+    throw new SecurityError(400, 'INVALID_ORDER_PDF', 'Seleccione un archivo PDF con nombre válido (máximo 255 caracteres).');
+  }
+  if (!Buffer.isBuffer(file.buffer) || !file.buffer.length || file.buffer.length > MAX_ORDER_PDF_BYTES || file.mimetype !== 'application/pdf' || file.buffer.toString('ascii', 0, 5) !== '%PDF-') {
+    throw new SecurityError(400, 'INVALID_ORDER_PDF', 'El archivo debe ser un PDF válido de hasta 3 MB.');
+  }
+  return { filename, content: file.buffer };
+};
+
+const parseOrderBody = (body = {}) => {
+  if (body.payload === undefined) return body;
+  try {
+    const parsed = JSON.parse(body.payload);
+    if (parsed && !Array.isArray(parsed) && typeof parsed === 'object') return parsed;
+  } catch { /* Se informa como error de validación. */ }
+  throw new SecurityError(400, 'VALIDATION_ERROR', 'Los datos del pedido no son válidos.');
+};
+
 const requiredInteger = (value, label) => {
   const number = Number(value);
   if (!Number.isInteger(number) || number < 1) {
@@ -102,6 +125,9 @@ const buildRequesterLocationError = (requester = {}) => {
 };
 
 module.exports = {
+  MAX_ORDER_PDF_BYTES,
+  normalizeOrderPdf,
+  parseOrderBody,
   normalizeOrderPayload,
   resolveRequesterRut,
   validDate,
