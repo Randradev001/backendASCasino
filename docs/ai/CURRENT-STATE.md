@@ -156,9 +156,10 @@ El menú dinámico autorizado agrega:
   sin cambiar la empresa de sesión. La ruta nueva requiere administración de Seguridad;
   su entrada dinámica quedó registrada en la base local mediante
   `database/20261130_seguridad_usuarios_empresa.sql`.
-- En `/seguridad/usuarios`, `Crear en empresa` abre el formulario de alta con selector
-  de empresa destino cargado desde `G_Emp`. Usa el mismo endpoint de usuarios por
-  empresa; la empresa conectada no cambia. La clave de alta exige 8 a 64 caracteres,
+- En `/seguridad/usuarios`, el alta se realiza con `Nuevo` en la empresa de sesión.
+  La creación en otra empresa se ofrece en `/seguridad/usuarios-copia`, con selector
+  de empresa destino cargado desde `G_Emp`; la empresa conectada no cambia.
+  La clave de alta exige 8 a 64 caracteres,
   el correo es obligatorio y el backend rechaza login, correo o RUT inconsistentes
   con registros del usuario en otras empresas. La edición vuelve a comprobar la regla
   cuando cambia el correo o RUT.
@@ -225,6 +226,10 @@ Se importaron 72 solicitantes, 17 tipos, 48 productos, 2 casinos, 16 destinos y
 13 motivos. Ambos casinos tienen temporalmente a Andrés (17526007-2) como
 responsable, por autorización explícita. Reemplazarlo cuando se disponga del RUT
 real de Manuel; no se creó una identidad ficticia. El archivo original no cambió.
+La plantilla descargable ahora exige `RutResponsable` en Casinos. La importación crea
+la cuenta del responsable por RUT cuando falta, genera su credencial inicial y le
+asigna `CASINO_ADM`; si ya existe, conserva su credencial. Este cambio de código aún
+no se ha aplicado a la base ni sustituye el RUT real pendiente de Manuel.
 Datos tributarios y domicilio de la empresa pendientes (RUT técnico 0 y textos vacíos).
 Los solicitantes nuevos reciben como clave inicial los últimos cuatro dígitos de su RUT;
 se almacena solo el hash moderno y una reimportación no reemplaza claves existentes.

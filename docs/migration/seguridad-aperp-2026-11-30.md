@@ -3,9 +3,9 @@
 ## Procesos trasladados
 
 - CRUD de Usuarios con empresa destino explícita y sesión original intacta.
-- Alta directa desde `/seguridad/usuarios` con el botón `Crear en empresa`: el
-  formulario reutiliza Usuarios y exige seleccionar la empresa destino antes de
-  llamar a `usuariosPorEmpresa/insert`. La empresa conectada sigue en la sesión.
+- El alta en `/seguridad/usuarios` usa `Nuevo` para la empresa de sesión. La ruta
+  `/seguridad/usuarios-copia` permite seleccionar una empresa destino y llama a
+  `usuariosPorEmpresa/insert`. La empresa conectada sigue en la sesión.
 - El alta exige correo válido y conserva la misma combinación de `UsuLogin`, correo
   y RUT entre empresas. La edición de correo o RUT vuelve a validar esa combinación.
   El login ofrece las empresas después de validar la clave; una discrepancia histórica

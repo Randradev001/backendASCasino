@@ -107,8 +107,9 @@ const normalizeWorkbook = (sheets) => {
     casinoExternalCode: required(pick(row, 'CodigoCasino'), 'Código de casino', 30), casinoName: required(pick(row, 'NombreCasino'), 'Casino', 40),
     price: nonNegative(pick(row, 'Precio'), 'Precio'), active: active(pick(row, 'Activo'), true)
   }), productErrors);
-  const casinos = parseSection(rowsFor(sheets, 'Casinos', ['CodigoCasino', 'NombreCasino', 'emailResponsable']), (row) => ({
+  const casinos = parseSection(rowsFor(sheets, 'Casinos', ['CodigoCasino', 'NombreCasino', 'RutResponsable', 'emailResponsable']), (row) => ({
     externalCode: required(pick(row, 'CodigoCasino'), 'Código de casino', 30), name: required(pick(row, 'NombreCasino'), 'Casino', 40),
+    responsibleRut: positiveInteger(pick(row, 'RutResponsable'), 'RUT responsable'),
     responsibleEmail: email(pick(row, 'emailResponsable'), 'Email responsable'), email: optional(pick(row, 'EmailCasino'), 50).toLowerCase(), active: active(pick(row, 'Activo'), true)
   }), casinoErrors);
   const destinations = parseSection(rowsFor(sheets, 'Destinos', ['CodigoDestino', 'NombreDestino']), (row) => ({
@@ -122,6 +123,16 @@ const normalizeWorkbook = (sheets) => {
   for (const [items, name, target] of [[categories, 'Tipo producto', typeErrors], [requesters, 'Solicitantes', requesterErrors], [products, 'Productos', productErrors], [casinos, 'Casinos', casinoErrors], [destinations, 'Destinos', destinationErrors], [motives, 'Motivos', motiveErrors]]) duplicates(items, name, target);
   const categoryCodes = new Set(categories.map((item) => key(item.externalCode)));
   const casinoCodes = new Set(casinos.map((item) => key(item.externalCode)));
+  const emailsByRut = new Map(requesters.map((item) => [item.rut, item.email]));
+  const rutsByEmail = new Map(requesters.map((item) => [item.email, item.rut]));
+  for (const casino of casinos) {
+    const knownEmail = emailsByRut.get(casino.responsibleRut);
+    if (knownEmail && knownEmail !== casino.responsibleEmail) casinoErrors.push({ row: casino.row, message: 'El RUT responsable tiene otro email en Solicitantes.' });
+    const knownRut = rutsByEmail.get(casino.responsibleEmail);
+    if (knownRut && knownRut !== casino.responsibleRut) casinoErrors.push({ row: casino.row, message: 'El email responsable pertenece a otro RUT en la planilla.' });
+    if (!knownEmail) emailsByRut.set(casino.responsibleRut, casino.responsibleEmail);
+    if (!knownRut) rutsByEmail.set(casino.responsibleEmail, casino.responsibleRut);
+  }
   for (const product of products) {
     if (!categoryCodes.has(key(product.categoryExternalCode))) productErrors.push({ row: product.row, message: `El tipo ${product.categoryExternalCode} no existe en la planilla.` });
     if (!casinoCodes.has(key(product.casinoExternalCode))) productErrors.push({ row: product.row, message: `El casino ${product.casinoExternalCode} no existe en la planilla.` });

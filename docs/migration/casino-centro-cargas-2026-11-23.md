@@ -34,6 +34,12 @@ externos; las relaciones operativas siguen usando IDs internos generados por el 
 - No se reciben contraseñas en la planilla. Para un solicitante sin credencial, la carga
   genera como clave inicial los últimos cuatro dígitos del RUT y almacena únicamente su
   hash `scrypt`. Las credenciales existentes no se reemplazan al reimportar.
+- La pestaña Casinos exige `RutResponsable`, numérico y sin DV, junto con
+  `emailResponsable`. La validación comprueba que ambos identifiquen a la misma persona
+  cuando ya aparece en Solicitantes o Usuarios. Durante la importación se reutiliza la
+  cuenta por RUT o se crea con ese RUT como login y el nombre del Casino como nombre
+  de cuenta. Se genera una credencial solo si falta, se vincula a la empresa y se
+  asigna el rol existente `CASINO_ADM`. El RUT y su DV calculado se guardan en el Casino.
 - El rol `CAS_USER` se asigna por `URolesPorUser`; no se copian permisos de la plantilla
   del rol al usuario.
 - El diseño inicial de `CAS_USER` contemplaba 55/1/91 para presentar todos los tipos de
@@ -51,10 +57,9 @@ filas. Se conservaron los otros roles y permisos de cada cuenta. La plantilla lo
 
 La versión revisada contiene 17 tipos, 72 solicitantes, 48 productos, 2 casinos, 16
 destinos y 13 motivos. `ProdNombre` se amplió a 60 caracteres para conservar completos
-los nombres de la planilla. Antes de importarla se debe registrar como
-usuario/solicitante al responsable `manuel.rodriguezcabello@sodexo.com` referenciado
-por ambos casinos.
+los nombres de la planilla. Antes de importarla se debe completar el RUT real del
+responsable `manuel.rodriguezcabello@sodexo.com` en las dos filas de Casinos.
 
 El script idempotente es `database/20261123_casino_centro_cargas.sql`. Fue aplicado a
-`BDADP_CASINO` el 2026-11-23; la planilla no se aplica mientras falte el responsable de
-los casinos.
+`BDADP_CASINO` el 2026-11-23; la planilla no se aplica mientras falte el RUT real del
+responsable de los casinos.
