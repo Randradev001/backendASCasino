@@ -37,6 +37,13 @@ acción por sí mismo.
 La compilación del frontend usa `/casino` como ruta base. En el dominio previsto, la
 entrada pública es `https://www.adpsmart.cl/casino/`; las rutas React de las tablas
 inferiores son relativas a esa base.
+El `index.html` compilado redirige `/` y `/index.html` a `/casino/login` cuando el
+servidor entrega ese archivo en la raíz del dominio.
+La raíz de IIS observada el 2026-12-03 respondió 403 antes de servir HTML. Hay un
+paquete `frontASCasino/deploy/iis-root/` listo para ubicar en la carpeta física raíz
+del sitio, identificada en IIS como `C:\inetpub\wwwroot\ADPSmart`; aún no se ha
+instalado ni verificado en el servidor. El 404 de `/adp-root-redirect.html` confirma
+que el archivo no estaba disponible en esa raíz al momento de la prueba.
 
 Todos los controles de fecha del frontend usan MUI DatePicker con adaptador Moment,
 locale `es-CL`, formato visible `DD/MM/YYYY` y contrato API `YYYY-MM-DD`.

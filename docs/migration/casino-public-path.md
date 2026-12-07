@@ -12,6 +12,14 @@ conservar la ruta heredada `/free` de la plantilla original.
 - Dominio previsto: `https://www.adpsmart.cl`.
 - Ruta base del frontend: `/casino`.
 - Entrada pública: `https://www.adpsmart.cl/casino/`.
+- Si el host entrega el `index.html` del frontend en `/` o `/index.html`, ese HTML
+  redirige al navegador a `/casino/login` antes de iniciar React.
+- La raíz de IIS requiere su propio documento predeterminado: el paquete
+  `frontASCasino/deploy/iis-root/` aporta `adp-root-redirect.html` y un `web.config`
+  para esa carpeta. El `index.html` de `/casino` conserva la compilación Vite.
+- La configuración IIS mostrada el 2026-12-03 identifica el sitio `ADPSmart` con ruta
+  física `C:\inetpub\wwwroot\ADPSmart`. La carpeta `C:\Paso a PRD\adpsmart` usada
+  para preparar los archivos no es la raíz publicada del sitio.
 - API backend: `/backendDocker`, fuera de la ruta base del frontend.
 - URL de API en la compilación de producción: `https://www.adpsmart.cl`.
 
