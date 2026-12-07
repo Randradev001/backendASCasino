@@ -1,5 +1,14 @@
 # Estado actual de ADP Casino
 
+2026-12-07: Ver solicitudes ofrece Excel con una fila por producto y PDF A4 de cocina
+con dos vouchers por fila. Ambas salidas abarcan todos los
+pedidos que cumplen los filtros de estado y búsqueda, sin limitarse a la página visible.
+El backend mantiene empresa, casino y permiso 55/1/10 de la sesión.
+
+2026-12-07: el historial de pedidos permite descargar Excel con todos los pedidos
+filtrados del alcance autorizado. GET `/casino/bi/historial?export=1` mantiene los
+mismos filtros, empresa de sesión y permiso; la descarga incluye una fila por pedido.
+
 2026-12-07: el centro de cargas conserva la hoja Casinos y admite varias filas por
 `CodigoCasino`, una por usuario `CASINO_ADM`. La plantilla usa `RutUsuarioCasino` y
 `EmailUsuarioCasino` y admite `NombreUsuarioCasino` opcional; también se admiten los

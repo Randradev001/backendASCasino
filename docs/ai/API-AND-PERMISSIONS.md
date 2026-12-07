@@ -45,7 +45,8 @@ sobre ese mismo conjunto.
 | `PUT /casino/pedidos/:numero` | Actualizar transaccionalmente un borrador propio | 55/1/1 |
 | `POST /casino/pedidos/:numero/enviar` | Pasar borrador propio a estado 1 | 55/1/1 |
 | `POST /casino/pedidos/:numero/evaluacion` | Evaluar pedido entregado propio y ajustar pago; el backend exige que el RUT del pedido sea el de sesión | 55/1/90, 55/5/6, 55/1/1, 2/1/2 o 2/2/3 |
-| `GET /casino/solicitudes` | Solicitudes del Casino asociado a la sesión | 55/1/10 |
+| `GET /casino/solicitudes` | Solicitudes del Casino asociado a la sesión; `export=1` entrega todos los pedidos filtrados con sus líneas | 55/1/10 |
+| `GET /casino/solicitudes/exportar/pdf` | PDF A4 para cocina con dos vouchers por fila y detalle de productos, usando los mismos filtros y alcance | 55/1/10 |
 | `GET /casino/solicitudes/:numero` | Detalle operacional del mismo Casino | 55/1/10 |
 | `GET /casino/solicitudes/:numero/pdf` | Descarga el PDF de una solicitud enviada del Casino asociado a la sesión | 55/1/10 |
 | `POST /casino/solicitudes/:numero/alerta/visto` | Cambia `PEDAlerta` de 1 a 2 y registra `PEDLogAlerta` con la hora del servidor | 55/1/10 y Casino asociado |
@@ -168,8 +169,10 @@ pedido.
 
 Filtros admitidos: `from`, `to`, `status`, `casinoId`, `destinationId`, `motiveId`,
 `categoryId`, `productId`, `search`, `page` y `pageSize`. Los tamaños admitidos son 10,
-25 y 50. La respuesta incluye KPI, contadores por tipo y producto, tendencia, conclusión,
-catálogos, pedidos y paginación.
+25 y 50. Con `export=1`, la misma ruta devuelve todos los pedidos del filtro y alcance
+autorizado, sin aplicar la paginación al listado. La pantalla usa esta respuesta para
+descargar Excel con una fila por pedido. La respuesta incluye KPI, contadores por tipo y
+producto, tendencia, conclusión, catálogos, pedidos y paginación.
 Los estados son 0 borrador, 1 enviado, 2 en preparación, 3 entregado, 4 recibido y
 5 anulado. El estado 4 sigue contando como entrega para KPI y consultas. Una segunda
 confirmación de recepción responde 409; un pedido fuera del alcance responde 404.

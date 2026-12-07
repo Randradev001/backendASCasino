@@ -80,6 +80,7 @@ router.put('/pedidos/:numero', requirePermission(orderPermission), optionalOrder
 router.post('/pedidos/:numero/enviar', requirePermission(orderPermission), ordersController.send);
 router.post('/pedidos/:numero/evaluacion', historyAccess, evaluationsController.evaluate);
 router.get('/solicitudes', requirePermission(requestsPermission), requestsController.list);
+router.get('/solicitudes/exportar/pdf', requirePermission(requestsPermission), requestsController.listPdf);
 router.get('/solicitudes/personas/:rut/historial', requirePermission(requestsPermission), requestsController.personHistory);
 router.get('/solicitudes/:numero', requirePermission(requestsPermission), requestsController.detail);
 router.get('/solicitudes/:numero/pdf', requirePermission(requestsPermission), requestsController.pdf);

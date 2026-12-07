@@ -140,7 +140,7 @@ const getHistory = async (query, context) => {
       LEFT JOIN SSP06MAMotivoPedidos M ON M.GECODEMP=@empCod AND M.Mot6Cod=F.Mot6Cod
       GROUP BY F.PEDNumero
       ORDER BY CreatedAt DESC,F.PEDNumero DESC
-      OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
+      ${filters.exportAll ? '' : 'OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY'};
     `),
     bindScope(pool.request().input('empCod', sql.Int, empCod), scope).query(`
       SELECT C.CASICod,RTRIM(C.CASINom) Name FROM SSP06MACasinosPlanta C WHERE C.GECODEMP=@empCod${catalogScope} ORDER BY C.CASINom;

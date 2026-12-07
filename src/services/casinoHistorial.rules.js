@@ -30,6 +30,7 @@ const normalizeHistoryQuery = (query = {}) => {
   const requestedSize = optionalInteger(query.pageSize, 'El tamaño de pagina') || 10;
   const pageSize = [10, 25, 50].includes(requestedSize) ? requestedSize : 10;
   const search = String(query.search || '').trim().slice(0, 80);
+  const exportAll = String(query.export || '') === '1';
 
   return {
     from,
@@ -43,6 +44,7 @@ const normalizeHistoryQuery = (query = {}) => {
     search,
     page,
     pageSize,
+    exportAll,
     offset: (page - 1) * pageSize
   };
 };

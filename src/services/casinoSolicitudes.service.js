@@ -2,6 +2,7 @@ const { getPool, sql } = require('../conectorMysql/conectorSqlServer');
 const { SecurityError } = require('./seguridad.service');
 const { enqueueOrderEvent } = require('./casinoCorreoOutbox.service');
 const { statusLabel } = require('./casinoBi.rules');
+const { buildKitchenVoucherPdf } = require('./casinoSolicitudesPdf');
 const {
   normalizeRequestsQuery,
   normalizeApproval,
@@ -95,6 +96,7 @@ const bindList = (request, session, casino, filters) => {
 const getRequests = async (query, context) => {
   const session = assertSession(context);
   const filters = normalizeRequestsQuery(query);
+  const exporting = String(query?.export || '') === '1';
   const pool = await getPool();
   const casino = await loadCasinoContext(pool, session);
   const where = [
@@ -152,19 +154,60 @@ const getRequests = async (query, context) => {
                P.PedRutSolicita,P.PEDSolicita,P.PEDDescripcion
     )
     SELECT * FROM Orders ORDER BY pedfechaEntrega,PEDNumero
-    OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
+    ${exporting ? '' : 'OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY'};
     SELECT GETDATE() ServerNow;
+    ${exporting ? `
+    WITH MatchingOrders AS (
+      SELECT DISTINCT P.PEDNumero
+      FROM SSP06OPPedidosPlanta P
+      LEFT JOIN SSP06VWSolicitanteHistorico PE ON PE.GECODEMP=P.GECODEMP AND PE.PerRut=P.PedRutSolicita
+      LEFT JOIN SSP06MADestinosPlanta DE ON DE.GECODEMP=P.GECODEMP AND DE.DESTICod=P.DESTICod
+      WHERE ${where}
+    )
+    SELECT D.PEDNumero,D.PRODCodigo,RTRIM(ISNULL(PR.ProdNombre,'Producto sin nombre')) ProductName,
+           RTRIM(ISNULL(T.TPPRNombre,'Sin tipo')) TypeName,D.PED1Cantidad,D.PED1Precio,
+           RTRIM(ISNULL(FD.DivDescripcion,'')) Division,RTRIM(ISNULL(FS.SdiDescripcion,'')) Subdivision,
+           RTRIM(ISNULL(FC.CecDescripcion,'')) CostCenter
+    FROM MatchingOrders O
+    INNER JOIN SSP06OPPedidosPlantaDet D ON D.GECODEMP=@empCod AND D.PEDNumero=O.PEDNumero
+    LEFT JOIN SSP06MAProducto PR ON PR.GECODEMP=D.GECODEMP AND PR.PRODCodigo=D.PRODCodigo
+    LEFT JOIN SSP06MATPProducto T ON T.GECODEMP=PR.GECODEMP AND T.TPPRCod=PR.TPPRCod
+    LEFT JOIN FPDivision FD ON FD.GECODEMP=D.GECODEMP AND FD.DivId=D.DivId
+    LEFT JOIN FPDivisionSub FS ON FS.GECODEMP=D.GECODEMP AND FS.DivId=D.DivId AND FS.SdiId=D.SdiId
+    LEFT JOIN FPCenCos FC ON FC.GECODEMP=D.GECODEMP AND FC.CecId=D.CecId
+    ORDER BY D.PEDNumero,T.TPPROrden,PR.ProdNombre;` : ''}
   `);
   const totals = result.recordsets[0]?.[0] || {};
   const total = numeric(totals.Total);
+  const orders = (result.recordsets[1] || []).map(mapOrder);
+  if (exporting) {
+    const byNumber = new Map(orders.map((order) => [order.number, order]));
+    orders.forEach((order) => { order.lines = []; });
+    (result.recordsets[3] || []).forEach((row) => {
+      const order = byNumber.get(numeric(row.PEDNumero));
+      if (!order) return;
+      const quantity = numeric(row.PED1Cantidad);
+      const price = numeric(row.PED1Precio);
+      order.lines.push({
+        productId: numeric(row.PRODCodigo), productName: clean(row.ProductName), typeName: clean(row.TypeName),
+        quantity, price, amount: quantity * price,
+        location: { division: clean(row.Division), subdivision: clean(row.Subdivision), costCenter: clean(row.CostCenter) }
+      });
+    });
+  }
   return {
     casino,
     summary: { total, pending: numeric(totals.Pending) },
-    orders: (result.recordsets[1] || []).map(mapOrder),
+    orders,
     serverNow: result.recordsets[2]?.[0]?.ServerNow || null,
     pagination: { page: filters.page, pageSize: filters.pageSize, total, pages: Math.ceil(total / filters.pageSize) },
     statuses: [1, 2, 3, 4, 5].map((id) => ({ id, name: statusLabel(id) }))
   };
+};
+
+const getRequestsPdf = async (query, context) => {
+  const data = await getRequests({ ...query, export: '1' }, context);
+  return buildKitchenVoucherPdf(data);
 };
 
 const loadScopedDetail = async (executor, session, casino, orderNumber) => requestFor(executor)
@@ -451,6 +494,7 @@ const deliverRequest = async (numberValue, context) => {
 
 module.exports = {
   getRequests,
+  getRequestsPdf,
   getRequestDetail,
   getRequestPdf,
   markAlertSeen,

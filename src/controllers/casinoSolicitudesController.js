@@ -13,6 +13,14 @@ const list = async (req, res) => {
   try { return res.json(await service.getRequests(req.query, req.context)); } catch (error) { return sendError(res, error); }
 };
 
+const listPdf = async (req, res) => {
+  try {
+    const content = await service.getRequestsPdf(req.query, req.context);
+    res.type('pdf').set('Cache-Control', 'private, no-store').attachment('solicitudes-casino-cocina.pdf');
+    return res.send(content);
+  } catch (error) { return sendError(res, error); }
+};
+
 const detail = async (req, res) => {
   try { return res.json(await service.getRequestDetail(req.params.numero, req.context)); } catch (error) { return sendError(res, error); }
 };
@@ -45,4 +53,4 @@ const markAlertSeen = async (req, res) => {
   try { return res.json(await service.markAlertSeen(req.params.numero, req.context)); } catch (error) { return sendError(res, error); }
 };
 
-module.exports = { list, detail, pdf, personHistory, approve, reject, deliver, markAlertSeen };
+module.exports = { list, listPdf, detail, pdf, personHistory, approve, reject, deliver, markAlertSeen };
