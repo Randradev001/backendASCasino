@@ -34,7 +34,8 @@ const image = async (req, res) => {
 
 const create = async (req, res) => {
   try {
-    return res.status(201).json(await service.createDraft(
+    return res.status(201).json(await service.saveProgrammedOrders(
+      null,
       parseOrderBody(req.body),
       req.context,
       canManageOthers(req),
@@ -46,7 +47,7 @@ const create = async (req, res) => {
   }
 };
 const draft = async (req, res) => { try { return res.json(await service.getDraft(req.params.numero, req.context, canManageOthers(req))); } catch (error) { return sendError(res, error); } };
-const update = async (req, res) => { try { return res.json(await service.updateDraft(req.params.numero, parseOrderBody(req.body), req.context, canManageOthers(req), canAccessRestrictedProducts(req), normalizeOrderPdf(req.file))); } catch (error) { return sendError(res, error); } };
+const update = async (req, res) => { try { return res.json(await service.saveProgrammedOrders(req.params.numero, parseOrderBody(req.body), req.context, canManageOthers(req), canAccessRestrictedProducts(req), normalizeOrderPdf(req.file))); } catch (error) { return sendError(res, error); } };
 
 const send = async (req, res) => {
   try {

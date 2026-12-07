@@ -55,6 +55,7 @@ router.get('/bi/historial', historyAccess, historyController.history);
 router.get('/bi/pedidos/:numero', historyAccess, historyController.detail);
 router.post('/bi/pedidos/:numero/alerta', historyAccess, historyController.alert);
 router.post('/bi/pedidos/:numero/recibir', historyAccess, historyController.receive);
+router.post('/bi/pedidos/:numero/anular', historyAccess, historyController.cancel);
 router.get('/consultas/descarga-general', requirePermission({ sistema: 55, modulo: 5, programa: 5 }), generalDownloadController.get);
 router.get('/consultas/:consulta', requireReportPermission, reportsController.get);
 router.get('/correos', requirePermission({ sistema: 55, modulo: 1, programa: 92 }), mailController.list);

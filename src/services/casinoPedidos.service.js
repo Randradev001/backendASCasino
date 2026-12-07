@@ -225,12 +225,12 @@ const validateCatalogs = async (transaction, session, input, canAccessRestricted
   return products;
 };
 
-const createDraft = async (body, context, canManageOthers = false, canAccessRestrictedProducts = false, pdf = null) => {
+const createDraft = async (body, context, canManageOthers = false, canAccessRestrictedProducts = false, pdf = null, sharedTransaction = null) => {
   const session = assertContext(context);
   const input = normalizeOrderPayload(body);
   const pool = await getPool();
-  const transaction = new sql.Transaction(pool);
-  await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+  const transaction = sharedTransaction || new sql.Transaction(pool);
+  if (!sharedTransaction) await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
   try {
     const authenticated = await loadAuthenticatedUser(transaction, session);
     const requesterRut = resolveRequesterRut({
@@ -298,7 +298,7 @@ const createDraft = async (body, context, canManageOthers = false, canAccessRest
         `);
     }
 
-    await transaction.commit();
+    if (!sharedTransaction) await transaction.commit();
     return {
       number: orderNumber,
       status: 0,
@@ -309,7 +309,7 @@ const createDraft = async (body, context, canManageOthers = false, canAccessRest
       amount
     };
   } catch (error) {
-    await transaction.rollback();
+    if (!sharedTransaction) await transaction.rollback();
     throw error;
   }
 };
@@ -320,7 +320,7 @@ const getDraft = async (numberValue, context, canManageOthers = false) => {
   const pool = await getPool(); const authenticated = await loadAuthenticatedUser(pool, session);
   const result = await pool.request().input('empCod', sql.Int, session.empCod).input('number', sql.Decimal(10, 0), orderNumber).query(`
     SELECT PEDNumero,PEDDescripcion,DESTICod,CASICod,Mot6Cod,pedfechaEntrega,PedHHEntrega,PedRutSolicita,PedEstadoIngreso,
-           CASE WHEN PEDArchivoPDF IS NULL THEN 0 ELSE 1 END HasPdf,PEDArchivoNombre
+           PEDProgramacion,CASE WHEN PEDArchivoPDF IS NULL THEN 0 ELSE 1 END HasPdf,PEDArchivoNombre
     FROM SSP06OPPedidosPlanta WHERE GECODEMP=@empCod AND PEDNumero=@number;
     SELECT PRODCodigo,PED1Cantidad FROM SSP06OPPedidosPlantaDet WHERE GECODEMP=@empCod AND PEDNumero=@number;
   `);
@@ -330,13 +330,15 @@ const getDraft = async (numberValue, context, canManageOthers = false) => {
   if (!canManageOthers && number(row.PedRutSolicita) !== authenticated.rut) throw new SecurityError(403, 'ORDER_FORBIDDEN', 'No puede editar el borrador de otra persona.');
   const requester = await loadRequester(pool, session.empCod, number(row.PedRutSolicita));
   const delivery = new Date(row.PedHHEntrega || row.pedfechaEntrega);
+  const programming = row.PEDProgramacion ? await pool.request().input('emp', sql.Int, session.empCod).input('group', sql.UniqueIdentifier, row.PEDProgramacion).input('num', sql.Decimal(10, 0), orderNumber).query('SELECT COUNT(*) total FROM SSP06OPPedidosPlanta WHERE GECODEMP=@emp AND PEDProgramacion=@group AND PEDNumero<>@num AND PedEstadoIngreso=0') : null;
+  requester.programmedDrafts = Number(programming?.recordset[0]?.total || 0);
   return { number: orderNumber, requesterRut: number(row.PedRutSolicita), requester, casinoId: number(row.CASICod), destinationId: number(row.DESTICod), motiveId: number(row.Mot6Cod), description: clean(row.PEDDescripcion), deliveryDate: delivery.toISOString().slice(0, 10), deliveryTime: delivery.toISOString().slice(11, 16), hasPdf: Boolean(row.HasPdf), pdfName: clean(row.PEDArchivoNombre) || null, lines: (result.recordsets[1] || []).map((line) => ({ productCode: number(line.PRODCodigo), quantity: number(line.PED1Cantidad) })) };
 };
 
-const updateDraft = async (numberValue, body, context, canManageOthers = false, canAccessRestrictedProducts = false, pdf = null) => {
+const updateDraft = async (numberValue, body, context, canManageOthers = false, canAccessRestrictedProducts = false, pdf = null, sharedTransaction = null) => {
   const session = assertContext(context); const orderNumber = Number(numberValue); const input = normalizeOrderPayload(body);
   if (!Number.isInteger(orderNumber) || orderNumber < 1) throw new SecurityError(400, 'VALIDATION_ERROR', 'El número de pedido no es válido.');
-  const pool = await getPool(); const transaction = new sql.Transaction(pool); await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+  const pool = await getPool(); const transaction = sharedTransaction || new sql.Transaction(pool); if (!sharedTransaction) await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
   try {
     const authenticated = await loadAuthenticatedUser(transaction, session);
     const existing = (await new sql.Request(transaction).input('empCod', sql.Int, session.empCod).input('number', sql.Decimal(10, 0), orderNumber).query('SELECT PedRutSolicita,PedEstadoIngreso FROM SSP06OPPedidosPlanta WITH (UPDLOCK,HOLDLOCK) WHERE GECODEMP=@empCod AND PEDNumero=@number')).recordset[0];
@@ -349,19 +351,19 @@ const updateDraft = async (numberValue, body, context, canManageOthers = false, 
     await new sql.Request(transaction).input('empCod', sql.Int, session.empCod).input('number', sql.Decimal(10, 0), orderNumber).input('description', sql.Char(400), input.description).input('destination', sql.Decimal(10, 0), input.destinationId).input('casino', sql.Decimal(10, 0), input.casinoId).input('motive', sql.SmallInt, input.motiveId).input('date', sql.VarChar(10), input.deliveryDate).input('minutes', sql.Int, input.deliveryMinutes).input('rut', sql.Int, requester.rut).input('pdf', sql.VarBinary(sql.MAX), pdf?.content || null).input('pdfName', sql.NVarChar(255), pdf?.filename || null).input('replacePdf', sql.Bit, Boolean(pdf)).query(`DECLARE @delivery datetime=CONVERT(datetime,@date,120); UPDATE SSP06OPPedidosPlanta SET PEDDescripcion=@description,DESTICod=@destination,CASICod=@casino,Mot6Cod=@motive,pedfechaEntrega=@delivery,PedHHEntrega=DATEADD(minute,@minutes,@delivery),PedRutSolicita=@rut,PEDArchivoPDF=CASE WHEN @replacePdf=1 THEN @pdf ELSE PEDArchivoPDF END,PEDArchivoNombre=CASE WHEN @replacePdf=1 THEN @pdfName ELSE PEDArchivoNombre END WHERE GECODEMP=@empCod AND PEDNumero=@number; DELETE SSP06OPPedidosPlantaDet WHERE GECODEMP=@empCod AND PEDNumero=@number;`);
     let amount = 0;
     for (const line of input.lines) { const product = products.get(line.productCode); const price = number(product.PRODPrecio); amount += price * line.quantity; await new sql.Request(transaction).input('empCod', sql.Int, session.empCod).input('number', sql.Decimal(10, 0), orderNumber).input('product', sql.Decimal(10, 0), line.productCode).input('price', sql.Decimal(10, 0), price).input('quantity', sql.SmallInt, line.quantity).input('date', sql.VarChar(10), input.deliveryDate).input('div', sql.Char(10), requester.location.divisionId).input('sub', sql.Char(10), requester.location.subdivisionId).input('cost', sql.Char(10), requester.location.costCenterId).query('INSERT SSP06OPPedidosPlantaDet(GECODEMP,PEDNumero,PRODCodigo,PED1Precio,PED1Cantidad,PED1FechaEnt,DivId,SdiId,CecId) VALUES(@empCod,@number,@product,@price,@quantity,CONVERT(datetime,@date,120),@div,@sub,@cost)'); }
-    await transaction.commit(); return { number: orderNumber, status: 0, statusLabel: 'Borrador', lines: input.lines.length, quantity: input.lines.reduce((sum, line) => sum + line.quantity, 0), amount };
-  } catch (error) { await transaction.rollback(); throw error; }
+    if (!sharedTransaction) await transaction.commit(); return { number: orderNumber, status: 0, statusLabel: 'Borrador', lines: input.lines.length, quantity: input.lines.reduce((sum, line) => sum + line.quantity, 0), amount };
+  } catch (error) { if (!sharedTransaction) await transaction.rollback(); throw error; }
 };
 
-const sendOrder = async (numberValue, context, canManageOthers = false) => {
+const sendOrder = async (numberValue, context, canManageOthers = false, sharedTransaction = null) => {
   const session = assertContext(context);
   const orderNumber = Number(numberValue);
   if (!Number.isInteger(orderNumber) || orderNumber < 1) {
     throw new SecurityError(400, 'VALIDATION_ERROR', 'El numero de pedido no es valido.');
   }
   const pool = await getPool();
-  const transaction = new sql.Transaction(pool);
-  await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+  const transaction = sharedTransaction || new sql.Transaction(pool);
+  if (!sharedTransaction) await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
   try {
     const authenticated = await loadAuthenticatedUser(transaction, session);
     const result = await new sql.Request(transaction)
@@ -391,12 +393,56 @@ const sendOrder = async (numberValue, context, canManageOthers = false) => {
       .query(`UPDATE SSP06OPPedidosPlanta SET PedEstadoIngreso=1
               WHERE GECODEMP=@empCod AND PEDNumero=@orderNumber;`);
     await enqueueOrderEvent(transaction, { empCod: session.empCod, orderNumber, eventType: 'ORDER_SENT', login: session.login });
-    await transaction.commit();
+    if (!sharedTransaction) await transaction.commit();
     return { number: orderNumber, status: 1, statusLabel: 'Enviado al casino', emailNotificationQueued: true };
+  } catch (error) {
+    if (!sharedTransaction) await transaction.rollback();
+    throw error;
+  }
+};
+
+const saveProgrammedOrders = async (numberValue, body, context, manageOthers, restricted, pdf) => {
+  const { normalizeDates } = require('./casinoProgramacion.rules');
+  const { randomUUID } = require('node:crypto');
+  const dates = normalizeDates(body.deliveryDate, body.additionalDates);
+  if (body.replicateChanges !== undefined && typeof body.replicateChanges !== 'boolean') throw new SecurityError(400, 'VALIDATION_ERROR', 'Seleccione el alcance de los cambios.');
+  const session = assertContext(context);
+  const transaction = new sql.Transaction(await getPool());
+  await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+  try {
+    const orders = [];
+    let group = randomUUID();
+    let sourcePdf = pdf;
+    const dateSet = new Set();
+    if (numberValue) {
+      // updateDraft checks state, tenant and requester before any group is read.
+      orders.push(await updateDraft(numberValue, body, context, manageOthers, restricted, pdf, transaction));
+      const source = (await new sql.Request(transaction).input('emp', sql.Int, session.empCod).input('num', sql.Decimal(10, 0), Number(numberValue)).query('SELECT PEDProgramacion,PEDArchivoPDF,PEDArchivoNombre FROM SSP06OPPedidosPlanta WHERE GECODEMP=@emp AND PEDNumero=@num')).recordset[0];
+      group = source.PEDProgramacion || group;
+      sourcePdf = source.PEDArchivoPDF ? { content: source.PEDArchivoPDF, filename: source.PEDArchivoNombre } : null;
+      if (source.PEDProgramacion) {
+        const siblings = (await new sql.Request(transaction).input('emp', sql.Int, session.empCod).input('group', sql.UniqueIdentifier, group).input('num', sql.Decimal(10, 0), Number(numberValue)).query('SELECT PEDNumero,PedEstadoIngreso,CONVERT(varchar(10),pedfechaEntrega,120) deliveryDate FROM SSP06OPPedidosPlanta WITH (UPDLOCK,HOLDLOCK) WHERE GECODEMP=@emp AND PEDProgramacion=@group AND PEDNumero<>@num ORDER BY PEDNumero')).recordset;
+        for (const sibling of siblings) {
+          dateSet.add(sibling.deliveryDate);
+          if (body.replicateChanges && Number(sibling.PedEstadoIngreso) === 0) orders.push(await updateDraft(sibling.PEDNumero, { ...body, deliveryDate: sibling.deliveryDate }, context, manageOthers, restricted, sourcePdf, transaction));
+        }
+      }
+      dateSet.add(body.deliveryDate);
+    }
+    for (const deliveryDate of dates) {
+      if (dateSet.has(deliveryDate)) continue;
+      orders.push(await createDraft({ ...body, deliveryDate }, context, manageOthers, restricted, sourcePdf, transaction));
+    }
+    for (const order of orders) {
+      await new sql.Request(transaction).input('emp', sql.Int, session.empCod).input('num', sql.Decimal(10, 0), order.number).input('group', sql.UniqueIdentifier, group).query('UPDATE SSP06OPPedidosPlanta SET PEDProgramacion=@group,PedAAEntrega=YEAR(pedfechaEntrega),PedMMEntrega=MONTH(pedfechaEntrega) WHERE GECODEMP=@emp AND PEDNumero=@num');
+      if (body.sendAfterSave === true) await sendOrder(order.number, context, manageOthers, transaction);
+    }
+    await transaction.commit();
+    return { ...orders[0], orders: orders.map(order => ({ number: order.number })), status: body.sendAfterSave === true ? 1 : 0 };
   } catch (error) {
     await transaction.rollback();
     throw error;
   }
 };
 
-module.exports = { getContext, getProductImage, createDraft, getDraft, updateDraft, sendOrder };
+module.exports = { getContext, getProductImage, createDraft, getDraft, updateDraft, sendOrder, saveProgrammedOrders };

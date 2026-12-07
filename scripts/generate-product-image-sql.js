@@ -40,14 +40,16 @@ SET QUOTED_IDENTIFIER ON;
 SET NUMERIC_ROUNDABORT OFF;
 SET XACT_ABORT ON;
 
+IF COL_LENGTH('dbo.SSP06MAProducto', 'PRODImagen') IS NULL
+  EXEC(N'ALTER TABLE dbo.SSP06MAProducto ADD PRODImagen varbinary(max) NULL;');
+
+IF COL_LENGTH('dbo.SSP06MAProducto', 'PRODImagenMime') IS NULL
+  EXEC(N'ALTER TABLE dbo.SSP06MAProducto ADD PRODImagenMime varchar(50) NULL;');
+GO
+
+SET XACT_ABORT ON;
 BEGIN TRY
   BEGIN TRANSACTION;
-
-  IF COL_LENGTH('dbo.SSP06MAProducto', 'PRODImagen') IS NULL
-    ALTER TABLE dbo.SSP06MAProducto ADD PRODImagen varbinary(max) NULL;
-
-  IF COL_LENGTH('dbo.SSP06MAProducto', 'PRODImagenMime') IS NULL
-    ALTER TABLE dbo.SSP06MAProducto ADD PRODImagenMime varchar(50) NULL;
 
   IF (
     SELECT COUNT(*)

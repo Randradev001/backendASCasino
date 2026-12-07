@@ -9,6 +9,10 @@ const optionalInteger = (value, label) => {
 };
 
 const normalizeRequestsQuery = (query = {}) => {
+  const from = String(query.from || '').trim();
+  const to = String(query.to || '').trim();
+  if ((from && !validDate(from)) || (to && !validDate(to))) throw new SecurityError(400, 'VALIDATION_ERROR', 'Ingrese fechas válidas para el rango de entrega.');
+  if (from && to && from > to) throw new SecurityError(400, 'VALIDATION_ERROR', 'Desde no puede ser posterior a Hasta.');
   const status = query.status === 'active' ? 'active' : optionalInteger(query.status, 'El estado');
   if (status !== null && ![1, 2, 3, 4, 5].includes(status)) {
     if (status !== 'active') throw new SecurityError(400, 'VALIDATION_ERROR', 'El estado no corresponde al flujo del Casino.');
@@ -17,6 +21,8 @@ const normalizeRequestsQuery = (query = {}) => {
   const requestedSize = optionalInteger(query.pageSize, 'El tamaño de pagina') || 10;
   const pageSize = [10, 25, 50].includes(requestedSize) ? requestedSize : 10;
   return {
+    from,
+    to,
     status,
     search: String(query.search || '').trim().slice(0, 80),
     page,
