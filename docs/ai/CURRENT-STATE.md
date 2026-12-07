@@ -1,5 +1,11 @@
 # Estado actual de ADP Casino
 
+2026-12-07: campana de notificaciones reales según solicitante, Casino y administrador,
+con lecturas por usuario, GET `/casino/notificaciones` y POST
+`/casino/notificaciones/:id/leida`. Script `20261207_casino_notificaciones.sql`
+aplicado localmente; worker de avisos cada 15 segundos solo para pedidos sin aceptar.
+Detalle: [Notificaciones](../migration/casino-notificaciones.md).
+
 2026-12-07: Ver solicitudes incorpora filtros `from`/`to` inclusivos por fecha de
 entrega en GET `/casino/solicitudes`; inicialmente ayer y mañana en frontend.
 Admite límites abiertos y aplica el rango a filas y totales, con permiso 55/1/10.

@@ -318,10 +318,14 @@ const cancelOrder = async (numberValue, context) => {
   const scope = await resolveScope(pool, context, empCod);
   const result = await bindScope(pool.request().input('empCod', sql.Int, empCod)
     .input('orderNumber', sql.Decimal(10, 0), orderNumber), scope).query(`
+    SET XACT_ABORT ON;
+    BEGIN TRANSACTION;
     UPDATE SSP06OPPedidosPlanta SET PedEstadoIngreso=5
     OUTPUT INSERTED.PEDNumero
     WHERE GECODEMP=@empCod AND PEDNumero=@orderNumber AND PedEstadoIngreso IN (0,1,2)
       ${scope.fullAccess ? '' : 'AND PedRutSolicita=@rut'};
+    IF @@ROWCOUNT>0 INSERT CasinoNotificacion(GECODEMP,PEDNumero,Tipo) VALUES(@empCod,@orderNumber,'ANULADO');
+    COMMIT TRANSACTION;
   `);
   if (result.recordset?.length) return { number: orderNumber, status: 5, statusLabel: statusLabel(5) };
   const existing = await bindScope(pool.request().input('empCod', sql.Int, empCod)

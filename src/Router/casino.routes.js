@@ -48,6 +48,9 @@ const optionalProductImage = (req, res, next) => {
 };
 
 router.use(authContext);
+const notifications = require('../controllers/casinoNotificacionesController');
+router.get('/notificaciones', notifications.list);
+router.post('/notificaciones/:id/leida', notifications.read);
 router.get('/bi/pedidos', requirePermission({ sistema: 2, modulo: 1, programa: 1 }), biController.dashboard);
 router.get('/bi/mis-pedidos', requirePermission({ sistema: 2, modulo: 1, programa: 2 }), profileDashboardController.person);
 router.get('/bi/casino', requirePermission({ sistema: 2, modulo: 1, programa: 3 }), profileDashboardController.casino);

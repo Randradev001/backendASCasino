@@ -7,6 +7,7 @@ const EVENT_SUBJECTS = {
 };
 
 const enqueueOrderEvent = async (executor, { empCod, orderNumber, eventType, login }) => {
+  if (eventType === 'ORDER_REJECTED') await requestFor(executor).input('emp', sql.Int, empCod).input('num', sql.Decimal(10,0), orderNumber).query("INSERT CasinoNotificacion(GECODEMP,PEDNumero,Tipo) VALUES(@emp,@num,'RECHAZADO')");
   if (!EVENT_SUBJECTS[eventType]) throw new Error(`Tipo de correo Casino no soportado: ${eventType}`);
   const recipientExpression = eventType === 'ORDER_SENT' ? 'RTRIM(C.CASIEmail)' : 'RTRIM(S.SOLEmail)';
   const join = eventType === 'ORDER_SENT'

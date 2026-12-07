@@ -97,6 +97,7 @@ if (require.main === module) {
   app.listen(port, () => {
     console.log(`Servidor corriendo en puerto: ${port}`);
     require('./src/workers/casinoCorreo.worker').start();
+    require('./src/workers/casinoNotificaciones.worker').start();
   });
 }
 
