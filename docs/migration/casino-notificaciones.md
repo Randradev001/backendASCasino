@@ -5,7 +5,7 @@ No envía correos ni notificaciones push; opera dentro de la aplicación.
 
 - Solicitante: preparación, entrega y rechazo de pedidos de su RUT.
 - Casino (55/1/10): nuevos pedidos, modificaciones, anulación, rechazo, evaluación
-  y avisos de tiempo del Casino vinculado por CASIRut.
+  y avisos de tiempo del Casino vinculado por `SSP06MACasinoUsuario` y `CASINO_ADM`.
 - Administrador de Seguridad (ADMINFULL y configuración vigente): todos los eventos
   de la empresa conectada, sin cruzar empresas.
 
@@ -27,3 +27,10 @@ de tramos pasados. Usa GETDATE, igual que los horarios del flujo operacional SQL
 Al aceptar, entregar, recibir o anular se detiene la generación y los recordatorios
 anteriores dejan de aparecer; los eventos de estado se conservan.
 El frontend consulta cada 15 segundos mientras la pestaña está visible.
+La campana del encabezado muestra el total y las últimas 100 notificaciones reales,
+permite marcar una o todas como leídas y presenta los estados vacío, sin permiso y error.
+
+Verificación local 2026-12-07: las dos tablas y ambos triggers existen en
+`BDADP_CASINO`. Se observaron cero eventos almacenados y cero pedidos enviados dentro
+de la ventana de recordatorios al momento de la consulta. La instalación de tablas y
+triggers no crea notificaciones retroactivas para pedidos anteriores.

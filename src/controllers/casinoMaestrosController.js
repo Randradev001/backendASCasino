@@ -13,5 +13,7 @@ const update = async (req, res) => { try { return res.json(await service.update(
 const remove = async (req, res) => { try { return res.json(await service.remove(req.params.catalogo, req.params.id, req.context)); } catch (error) { return sendError(res, error); } };
 const options = async (req, res) => { try { return res.json(await service.options(req.context)); } catch (error) { return sendError(res, error); } };
 const image = async (req, res) => { try { const result = await service.image(req.params.id, req.context); res.type(result.mimeType).set('Cache-Control', 'private, max-age=300'); return res.send(result.image); } catch (error) { return sendError(res, error); } };
+const casinoUsers = async (req, res) => { try { return res.json(await service.casinoUsers(req.params.id, req.context)); } catch (error) { return sendError(res, error); } };
+const setCasinoUsers = async (req, res) => { try { return res.json(await service.setCasinoUsers(req.params.id, req.body, req.context)); } catch (error) { return sendError(res, error); } };
 
-module.exports = { list, create, update, remove, options, image };
+module.exports = { list, create, update, remove, options, image, casinoUsers, setCasinoUsers };

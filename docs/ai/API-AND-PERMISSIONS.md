@@ -29,6 +29,8 @@ sobre ese mismo conjunto.
 
 | Método y ruta | Propósito | Permiso efectivo |
 | --- | --- | --- |
+| `GET /casino/notificaciones` | Últimas 100 notificaciones visibles y total sin leer | `ADMINFULL` o 55/1/10 o 55/1/1 o 55/5/6 o 2/1/2 o 2/2/3; el backend filtra por empresa, RUT y casino asociado |
+| `POST /casino/notificaciones/:id/leida` | Marcar un evento visible como leído; `todas` marca todos los visibles | Mismo alcance que GET |
 | `GET /casino/bi/pedidos` | Dashboard administrativo global | 2/1/1 |
 | `GET /casino/bi/mis-pedidos` | Dashboard de la persona autenticada | 2/1/2 |
 | `GET /casino/bi/casino` | Dashboard del Casino asociado a la sesión | 2/1/3 |
@@ -55,6 +57,7 @@ sobre ese mismo conjunto.
 | `POST /casino/solicitudes/:numero/control-pago` | Liberar o bloquear pago con auditoría | 55/1/10 y Casino asociado |
 | `GET/POST /casino/maestros/casinos` | Listar y crear casinos | 55/10/1 |
 | `PUT/DELETE /casino/maestros/casinos/:id` | Editar y eliminar un casino | 55/10/1 |
+| `GET/PUT /casino/maestros/casinos/:id/usuarios` | Consultar usuarios `CASINO_ADM` y reemplazar las asociaciones del casino con `{ "logins": [...] }` | 55/10/1 |
 | `GET/POST /casino/maestros/destinos` | Listar y crear destinos | 55/10/2 |
 | `PUT/DELETE /casino/maestros/destinos/:id` | Editar y eliminar un destino | 55/10/2 |
 | `GET/POST /casino/maestros/motivos` | Listar y crear motivos | 55/10/3 |
@@ -110,8 +113,9 @@ Los CRUD de maestros obtienen siempre `GECODEMP` de la sesión. La baja de un re
 referenciado responde 409 y no elimina en cascada pedidos, productos ni detalles.
 
 El permiso 55/1/10 corresponde al control operacional del Casino. Además del permiso,
-el backend exige que el RUT de `USUARIOS` esté asociado a `CASIRut` para limitar todas
-las lecturas y mutaciones a ese Casino. El navegador no envía `empCod` ni `casinoId`.
+el backend exige una asociación activa en `SSP06MACasinoUsuario` y el rol `CASINO_ADM`
+para limitar todas las lecturas y mutaciones a ese Casino. El navegador no envía
+`empCod` ni `casinoId` en las operaciones de solicitudes.
 En `GET /casino/solicitudes`, `status=active` reúne pedidos en estados 1 y 2 más los
 que tengan `PEDAlerta=1`, incluso si están en otro estado. Cada fila incluye `alert`,
 `alertStatus`, `alertComment` y `alertSeenAt`. Los filtros de estado “Entregado” y

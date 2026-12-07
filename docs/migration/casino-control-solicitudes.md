@@ -18,10 +18,10 @@ y registre una aprobación o rechazo.
 - Programa vigente: 55/1/10, antes descrito como `Control de Pedidos`.
 - Ruta React: `/casino/solicitudes`.
 - Llamado de menú: `react.casinoRequests`.
-- El Casino se obtiene cruzando `USUARIOS.UsuRut` con
-  `SSP06MACasinosPlanta.CASIRut` dentro de `req.context.empCod`.
+- El Casino se obtiene de `SSP06MACasinoUsuario` dentro de `req.context.empCod`,
+  con usuario activo y rol `CASINO_ADM`.
 - Ni la empresa ni el casino se aceptan desde React. Un usuario 55/1/10 sin asociación
-  de RUT recibe `CASINO_NOT_LINKED` y no obtiene pedidos de otro Casino.
+  vigente recibe `CASINO_NOT_LINKED` y no obtiene pedidos de otro Casino.
 
 El script `database/20261016_casino_control_solicitudes.sql` conserva las asignaciones
 directas y por rol existentes para 55/1/10; no concede permisos nuevos.

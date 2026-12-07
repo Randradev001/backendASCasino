@@ -91,6 +91,8 @@ router.post('/solicitudes/:numero/observacion', requirePermission(requestsPermis
 router.post('/solicitudes/:numero/control-pago', requirePermission(requestsPermission), evaluationsController.payment);
 router.get('/maestros/opciones', requirePermission({ sistema: 55, modulo: 10, programa: 11 }), mastersController.options);
 router.get('/maestros/productos/:id/imagen', requirePermission({ sistema: 55, modulo: 10, programa: 11 }), mastersController.image);
+router.get('/maestros/casinos/:id/usuarios', requirePermission({ sistema: 55, modulo: 10, programa: 1 }), mastersController.casinoUsers);
+router.put('/maestros/casinos/:id/usuarios', requirePermission({ sistema: 55, modulo: 10, programa: 1 }), mastersController.setCasinoUsers);
 router.get('/maestros/:catalogo', requireMasterPermission, mastersController.list);
 router.post('/maestros/:catalogo', requireMasterPermission, optionalProductImage, mastersController.create);
 router.put('/maestros/:catalogo/:id', requireMasterPermission, optionalProductImage, mastersController.update);

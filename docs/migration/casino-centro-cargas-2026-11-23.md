@@ -34,12 +34,24 @@ externos; las relaciones operativas siguen usando IDs internos generados por el 
 - No se reciben contraseñas en la planilla. Para un solicitante sin credencial, la carga
   genera como clave inicial los últimos cuatro dígitos del RUT y almacena únicamente su
   hash `scrypt`. Las credenciales existentes no se reemplazan al reimportar.
-- La pestaña Casinos exige `RutResponsable`, numérico y sin DV, junto con
-  `emailResponsable`. La validación comprueba que ambos identifiquen a la misma persona
-  cuando ya aparece en Solicitantes o Usuarios. Durante la importación se reutiliza la
-  cuenta por RUT o se crea con ese RUT como login y el nombre del Casino como nombre
-  de cuenta. Se genera una credencial solo si falta, se vincula a la empresa y se
-  asigna el rol existente `CASINO_ADM`. El RUT y su DV calculado se guardan en el Casino.
+- La pestaña Casinos exige `RutUsuarioCasino`, numérico y sin DV, junto con
+  `EmailUsuarioCasino`. Cada fila representa un usuario; se repite `CodigoCasino` para
+  agregar más usuarios al mismo casino. Nombre, email y estado del casino deben coincidir
+  en todas sus filas. `NombreUsuarioCasino` es opcional para nuevas cuentas. El resumen
+  distingue casinos únicos y usuarios de casino.
+- La validación comprueba que RUT y email identifiquen a la misma persona cuando ya
+  aparece en Solicitantes o Usuarios y rechaza usuarios repetidos o ya asociados a otro
+  casino de la empresa. Para cuentas nuevas, comprueba además que login, RUT y correo
+  coincidan con la identidad existente en otras empresas. No es necesario incluir al
+  usuario en Solicitantes. Durante la
+  importación se reutiliza la cuenta por RUT o se crea con ese RUT como login y el nombre
+  del usuario indicado, o el nombre del Casino si se omite, como nombre de cuenta. Se
+  genera una credencial con los últimos cuatro
+  dígitos del RUT solo si falta, se vincula a la empresa, se asigna `CASINO_ADM` y se
+  inserta la asociación en `SSP06MACasinoUsuario`. La carga es aditiva: no quita
+  asociaciones ausentes del archivo. `CASIRut` conserva su valor histórico al actualizar
+  un casino; para uno nuevo se toma el primer usuario de la hoja. Las plantillas anteriores
+  con `RutResponsable` y `emailResponsable` siguen siendo aceptadas.
 - El rol `CAS_USER` se asigna por `URolesPorUser`; no se copian permisos de la plantilla
   del rol al usuario.
 - El diseño inicial de `CAS_USER` contemplaba 55/1/91 para presentar todos los tipos de

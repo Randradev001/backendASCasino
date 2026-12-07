@@ -57,6 +57,16 @@ const positiveInteger = (value, label) => {
   return parsed;
 };
 const initialPasswordForRut = (rutValue) => String(positiveInteger(rutValue, 'RUT')).padStart(4, '0').slice(-4);
+const sharedIdentityConflict = (rut, userEmail, rows) => {
+  const login = String(rut);
+  return rows.some((row) => {
+    const storedRut = Number(row.rut);
+    const storedEmail = clean(row.email).toLowerCase();
+    const storedLogin = clean(row.login);
+    return (storedRut === rut || storedEmail === userEmail || storedLogin === login)
+      && (storedRut !== rut || storedEmail !== userEmail || storedLogin !== login);
+  });
+};
 const nonNegative = (value, label) => {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed < 0 || parsed > 9999999999) throw new Error(`${label} no es válido.`);
@@ -107,10 +117,15 @@ const normalizeWorkbook = (sheets) => {
     casinoExternalCode: required(pick(row, 'CodigoCasino'), 'Código de casino', 30), casinoName: required(pick(row, 'NombreCasino'), 'Casino', 40),
     price: nonNegative(pick(row, 'Precio'), 'Precio'), active: active(pick(row, 'Activo'), true)
   }), productErrors);
-  const casinos = parseSection(rowsFor(sheets, 'Casinos', ['CodigoCasino', 'NombreCasino', 'RutResponsable', 'emailResponsable']), (row) => ({
+  const casinoSheet = sheet(sheets, 'Casinos');
+  const casinoHeaders = casinoSheet.some((row) => ['CodigoCasino', 'NombreCasino', 'RutUsuarioCasino', 'EmailUsuarioCasino'].every((header) => row.some((value) => key(value) === key(header))))
+    ? ['CodigoCasino', 'NombreCasino', 'RutUsuarioCasino', 'EmailUsuarioCasino']
+    : ['CodigoCasino', 'NombreCasino', 'RutResponsable', 'emailResponsable'];
+  const casinos = parseSection(rowsFor(sheets, 'Casinos', casinoHeaders), (row) => ({
     externalCode: required(pick(row, 'CodigoCasino'), 'Código de casino', 30), name: required(pick(row, 'NombreCasino'), 'Casino', 40),
-    responsibleRut: positiveInteger(pick(row, 'RutResponsable'), 'RUT responsable'),
-    responsibleEmail: email(pick(row, 'emailResponsable'), 'Email responsable'), email: optional(pick(row, 'EmailCasino'), 50).toLowerCase(), active: active(pick(row, 'Activo'), true)
+    userRut: positiveInteger(pick(row, 'RutUsuarioCasino', 'RutResponsable'), 'RUT usuario de casino'),
+    userEmail: email(pick(row, 'EmailUsuarioCasino', 'emailResponsable'), 'Email usuario de casino'),
+    userName: optional(pick(row, 'NombreUsuarioCasino'), 35), email: optional(pick(row, 'EmailCasino'), 50).toLowerCase(), active: active(pick(row, 'Activo'), true)
   }), casinoErrors);
   const destinations = parseSection(rowsFor(sheets, 'Destinos', ['CodigoDestino', 'NombreDestino']), (row) => ({
     externalCode: required(pick(row, 'CodigoDestino'), 'Código de destino', 30), name: required(pick(row, 'NombreDestino'), 'Destino', 40), active: active(pick(row, 'Activo'), true)
@@ -120,18 +135,30 @@ const normalizeWorkbook = (sheets) => {
     description: optional(pick(row, 'Descripcion'), 200), active: active(pick(row, 'Activo'), true)
   }), motiveErrors);
 
-  for (const [items, name, target] of [[categories, 'Tipo producto', typeErrors], [requesters, 'Solicitantes', requesterErrors], [products, 'Productos', productErrors], [casinos, 'Casinos', casinoErrors], [destinations, 'Destinos', destinationErrors], [motives, 'Motivos', motiveErrors]]) duplicates(items, name, target);
+  for (const [items, name, target] of [[categories, 'Tipo producto', typeErrors], [requesters, 'Solicitantes', requesterErrors], [products, 'Productos', productErrors], [destinations, 'Destinos', destinationErrors], [motives, 'Motivos', motiveErrors]]) duplicates(items, name, target);
   const categoryCodes = new Set(categories.map((item) => key(item.externalCode)));
-  const casinoCodes = new Set(casinos.map((item) => key(item.externalCode)));
+  const casinoMasters = new Map();
+  const casinoUsers = new Map();
+  for (const casino of casinos) {
+    const code = key(casino.externalCode);
+    const master = casinoMasters.get(code);
+    if (master && (master.externalCode.toLowerCase() !== casino.externalCode.toLowerCase() || master.name !== casino.name || master.email !== casino.email || master.active !== casino.active)) {
+      casinoErrors.push({ row: casino.row, message: `Los datos del casino ${casino.externalCode} difieren de la fila ${master.row}.` });
+    } else if (!master) casinoMasters.set(code, casino);
+    const prior = casinoUsers.get(casino.userRut);
+    if (prior) casinoErrors.push({ row: casino.row, message: `El RUT ${casino.userRut} ya figura en la fila ${prior.row} de Casinos.` });
+    else casinoUsers.set(casino.userRut, casino);
+  }
+  const casinoCodes = new Set(casinoMasters.keys());
   const emailsByRut = new Map(requesters.map((item) => [item.rut, item.email]));
   const rutsByEmail = new Map(requesters.map((item) => [item.email, item.rut]));
   for (const casino of casinos) {
-    const knownEmail = emailsByRut.get(casino.responsibleRut);
-    if (knownEmail && knownEmail !== casino.responsibleEmail) casinoErrors.push({ row: casino.row, message: 'El RUT responsable tiene otro email en Solicitantes.' });
-    const knownRut = rutsByEmail.get(casino.responsibleEmail);
-    if (knownRut && knownRut !== casino.responsibleRut) casinoErrors.push({ row: casino.row, message: 'El email responsable pertenece a otro RUT en la planilla.' });
-    if (!knownEmail) emailsByRut.set(casino.responsibleRut, casino.responsibleEmail);
-    if (!knownRut) rutsByEmail.set(casino.responsibleEmail, casino.responsibleRut);
+    const knownEmail = emailsByRut.get(casino.userRut);
+    if (knownEmail && knownEmail !== casino.userEmail) casinoErrors.push({ row: casino.row, message: 'El RUT del usuario de casino tiene otro email en Solicitantes.' });
+    const knownRut = rutsByEmail.get(casino.userEmail);
+    if (knownRut && knownRut !== casino.userRut) casinoErrors.push({ row: casino.row, message: 'El email del usuario de casino pertenece a otro RUT en la planilla.' });
+    if (!knownEmail) emailsByRut.set(casino.userRut, casino.userEmail);
+    if (!knownRut) rutsByEmail.set(casino.userEmail, casino.userRut);
   }
   for (const product of products) {
     if (!categoryCodes.has(key(product.categoryExternalCode))) productErrors.push({ row: product.row, message: `El tipo ${product.categoryExternalCode} no existe en la planilla.` });
@@ -141,9 +168,9 @@ const normalizeWorkbook = (sheets) => {
   return {
     valid: flattenedErrors.length === 0,
     data: { categories, requesters, products, casinos, destinations, motives },
-    summary: Object.fromEntries(Object.entries({ categories, requesters, products, casinos, destinations, motives }).map(([name, items]) => [name, items.length])),
+    summary: { categories: categories.length, requesters: requesters.length, products: products.length, casinos: casinoMasters.size, casinoUsers: casinos.length, destinations: destinations.length, motives: motives.length },
     errors: flattenedErrors
   };
 };
 
-module.exports = { normalizeWorkbook, calculateDv, initialPasswordForRut, key };
+module.exports = { normalizeWorkbook, calculateDv, initialPasswordForRut, sharedIdentityConflict, key };

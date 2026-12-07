@@ -1,7 +1,7 @@
 const { getPool, sql } = require('../conectorMysql/conectorSqlServer');
 const { SecurityError } = require('./seguridad.service');
 const { readWorkbook } = require('./xlsxReader.service');
-const { normalizeWorkbook, initialPasswordForRut, calculateDv } = require('./casinoCarga.rules');
+const { normalizeWorkbook, initialPasswordForRut, calculateDv, sharedIdentityConflict } = require('./casinoCarga.rules');
 const { hashPassword } = require('./password.service');
 
 const clean = (value) => String(value ?? '').trim();
@@ -24,24 +24,41 @@ const analyze = async (buffer, context) => {
   if (casinosToCheck.length) {
     const pool = await getPool();
     const request = pool.request().input('empCod', sql.Int, empCod);
-    const rutParameters = [...new Set(casinosToCheck.map((item) => item.responsibleRut))].map((rut, index) => {
+    const rutParameters = [...new Set(casinosToCheck.map((item) => item.userRut))].map((rut, index) => {
       request.input(`rut${index}`, sql.Int, rut); return `@rut${index}`;
     });
-    const emailParameters = [...new Set(casinosToCheck.map((item) => item.responsibleEmail))].map((email, index) => {
+    const emailParameters = [...new Set(casinosToCheck.map((item) => item.userEmail))].map((email, index) => {
       request.input(`email${index}`, sql.VarChar(50), email); return `@email${index}`;
     });
-    const existing = await request.query(`SELECT U.UsuRut rut,LOWER(RTRIM(U.UsuCorreo)) email FROM USUARIOS U WHERE U.GECODEMP=@empCod AND (U.UsuRut IN (${rutParameters.join(',')}) OR LOWER(RTRIM(U.UsuCorreo)) IN (${emailParameters.join(',')}))`);
-    const emailsByRut = new Map(existing.recordset.map((row) => [Number(row.rut), clean(row.email)]));
-    const rutsByEmail = new Map(existing.recordset.map((row) => [clean(row.email), Number(row.rut)]));
+    const existing = await request.query(`SELECT U.GECODEMP empCod,RTRIM(U.UsuLogin) login,U.UsuRut rut,LOWER(RTRIM(U.UsuCorreo)) email FROM USUARIOS U
+      WHERE U.UsuRut IN (${rutParameters.join(',')}) OR LOWER(RTRIM(U.UsuCorreo)) IN (${emailParameters.join(',')})
+        OR RTRIM(U.UsuLogin) IN (${rutParameters.map((parameter) => `CONVERT(varchar(10),${parameter})`).join(',')})`);
+    const companyRows = existing.recordset.filter((row) => Number(row.empCod) === empCod);
+    const emailsByRut = new Map(companyRows.map((row) => [Number(row.rut), clean(row.email)]));
+    const rutsByEmail = new Map(companyRows.map((row) => [clean(row.email), Number(row.rut)]));
     for (const casino of casinosToCheck) {
-      const existingEmail = emailsByRut.get(casino.responsibleRut);
-      if (existingEmail && existingEmail !== casino.responsibleEmail) {
-        result.errors.push({ sheet: 'Casinos', row: casino.row, message: `El RUT ${casino.responsibleRut} pertenece a un usuario con otro email.` });
+      const existingEmail = emailsByRut.get(casino.userRut);
+      if (existingEmail && existingEmail !== casino.userEmail) {
+        result.errors.push({ sheet: 'Casinos', row: casino.row, message: `El RUT ${casino.userRut} pertenece a un usuario con otro email.` });
       }
-      const existingRut = rutsByEmail.get(casino.responsibleEmail);
-      if (existingRut && existingRut !== casino.responsibleRut) {
-        result.errors.push({ sheet: 'Casinos', row: casino.row, message: `El email ${casino.responsibleEmail} pertenece a otro RUT.` });
+      const existingRut = rutsByEmail.get(casino.userEmail);
+      if (existingRut && existingRut !== casino.userRut) {
+        result.errors.push({ sheet: 'Casinos', row: casino.row, message: `El email ${casino.userEmail} pertenece a otro RUT.` });
       }
+      if (!emailsByRut.has(casino.userRut) && sharedIdentityConflict(casino.userRut, casino.userEmail, existing.recordset)) {
+        result.errors.push({ sheet: 'Casinos', row: casino.row, message: `La identidad del RUT ${casino.userRut} difiere de una cuenta existente en otra empresa.` });
+      }
+    }
+    const associations = await pool.request().input('empCod', sql.Int, empCod).query(`
+      SELECT U.UsuRut rut, C.CASICodigoExterno externalCode
+      FROM SSP06MACasinoUsuario CU
+      JOIN USUARIOS U ON U.GECODEMP=CU.GECODEMP AND U.UsuLogin=CU.UsuLogin
+      JOIN SSP06MACasinosPlanta C ON C.GECODEMP=CU.GECODEMP AND C.CASICod=CU.CASICod
+      WHERE CU.GECODEMP=@empCod`);
+    const casinoByRut = new Map(associations.recordset.map((row) => [Number(row.rut), clean(row.externalCode).toLowerCase()]));
+    for (const casino of casinosToCheck) {
+      const assigned = casinoByRut.get(casino.userRut);
+      if (assigned && assigned !== casino.externalCode.toLowerCase()) result.errors.push({ sheet: 'Casinos', row: casino.row, message: `El RUT ${casino.userRut} ya administra otro casino de la empresa.` });
     }
   }
   result.valid = result.errors.length === 0;
@@ -126,28 +143,31 @@ const upsertRequester = async (transaction, item, empCod, actor) => {
 };
 
 const upsertCasinoUser = async (transaction, item, empCod, actor) => {
-  const existing = await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('rut', sql.Int, item.responsibleRut)
+  const existing = await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('rut', sql.Int, item.userRut)
     .query('SELECT TOP(1) RTRIM(UsuLogin) login,LOWER(RTRIM(UsuCorreo)) email FROM USUARIOS WHERE GECODEMP=@empCod AND UsuRut=@rut');
   let login = existing.recordset[0]?.login;
-  if (login && clean(existing.recordset[0].email) !== item.responsibleEmail) {
-    throw new SecurityError(400, 'CASINO_RESPONSIBLE_EMAIL_MISMATCH', `El RUT ${item.responsibleRut} pertenece a un usuario con otro email.`);
+  if (login && clean(existing.recordset[0].email) !== item.userEmail) {
+    throw new SecurityError(400, 'CASINO_USER_EMAIL_MISMATCH', `El RUT ${item.userRut} pertenece a un usuario con otro email.`);
   }
   if (!login) {
-    login = String(item.responsibleRut);
+    login = String(item.userRut);
     const collision = await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login)
-      .input('email', sql.VarChar(50), item.responsibleEmail)
-      .query('SELECT TOP(1) 1 found FROM USUARIOS WHERE GECODEMP=@empCod AND (RTRIM(UsuLogin)=@login OR LOWER(RTRIM(UsuCorreo))=@email)');
-    if (collision.recordset[0]) throw new SecurityError(400, 'CASINO_RESPONSIBLE_IDENTITY_CONFLICT', `El RUT o email del responsable ${item.responsibleEmail} pertenece a otra cuenta.`);
+      .input('email', sql.VarChar(50), item.userEmail)
+      .input('rut', sql.Int, item.userRut)
+      .query('SELECT GECODEMP empCod,RTRIM(UsuLogin) login,LOWER(RTRIM(UsuCorreo)) email,UsuRut rut FROM USUARIOS WITH (UPDLOCK,HOLDLOCK) WHERE RTRIM(UsuLogin)=@login OR LOWER(RTRIM(UsuCorreo))=@email OR UsuRut=@rut');
+    if (collision.recordset.some((row) => Number(row.empCod) === empCod) || sharedIdentityConflict(item.userRut, item.userEmail, collision.recordset)) {
+      throw new SecurityError(409, 'CASINO_USER_IDENTITY_CONFLICT', `El RUT, login o email del usuario ${item.userEmail} pertenece a otra identidad.`);
+    }
     await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login)
-      .input('rut', sql.Int, item.responsibleRut).input('dv', sql.Char(1), calculateDv(item.responsibleRut))
-      .input('name', sql.Char(35), item.name.slice(0, 35)).input('email', sql.Char(50), item.responsibleEmail)
+      .input('rut', sql.Int, item.userRut).input('dv', sql.Char(1), calculateDv(item.userRut))
+      .input('name', sql.Char(35), item.userName || item.name.slice(0, 35)).input('email', sql.Char(50), item.userEmail)
       .input('actor', sql.Char(10), actor)
       .query("INSERT USUARIOS(GECODEMP,UsuLogin,UsuClave,UsuRut,UsuDV,Usunom,UsuCargo,UsuExpira,usucrea,UsuNseg,UsuCorreo) VALUES(@empCod,@login,NULL,@rut,@dv,@name,'',NULL,@actor,0,@email)");
   }
   const credential = await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login)
     .query('SELECT 1 found FROM SEGUSUCRED WHERE GECODEMP=@empCod AND RTRIM(UsuLogin)=@login');
   if (!credential.recordset[0]) {
-    const modern = await hashPassword(initialPasswordForRut(item.responsibleRut));
+    const modern = await hashPassword(initialPasswordForRut(item.userRut));
     await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('login', sql.VarChar(10), login)
       .input('salt', sql.VarChar(64), modern.salt).input('hash', sql.VarChar(256), modern.hash)
       .query('INSERT SEGUSUCRED(GECODEMP,UsuLogin,PasswordSalt,PasswordHash,MigradoDesdeGX,FechaCambio) VALUES(@empCod,@login,@salt,@hash,0,SYSUTCDATETIME())');
@@ -164,7 +184,7 @@ const upsertCasinoUser = async (transaction, item, empCod, actor) => {
       IF NOT EXISTS(SELECT 1 FROM URolesPorUser WHERE GECODEMP=@empCod AND RTRIM(UsuLogin)=@login AND RTRIM(ROLCod)='CASINO_ADM')
         INSERT URolesPorUser(GECODEMP,UsuLogin,ROLCod,RXUFecCrea) VALUES(@empCod,@login,'CASINO_ADM',SYSUTCDATETIME());
     `);
-  return { rut: item.responsibleRut, dv: calculateDv(item.responsibleRut) };
+  return { rut: item.userRut, dv: calculateDv(item.userRut), login };
 };
 
 const upsertSimple = async (transaction, config, item, empCod) => {
@@ -199,6 +219,8 @@ const apply = async (buffer, filename, context) => {
     const categoryIds = new Map(); for (const item of analysis.data.categories) categoryIds.set(item.externalCode.toLowerCase(), await upsertSimple(transaction, configs.category, item, identity.empCod));
     const casinoIds = new Map();
     for (const item of analysis.data.casinos) {
+      const code = item.externalCode.toLowerCase();
+      if (casinoIds.has(code)) continue;
       const person = await upsertCasinoUser(transaction, item, identity.empCod, identity.login);
       const existing = await new sql.Request(transaction).input('empCod', sql.Int, identity.empCod).input('external', sql.VarChar(30), item.externalCode)
         .query('SELECT CASICod id FROM SSP06MACasinosPlanta WHERE GECODEMP=@empCod AND CASICodigoExterno=@external');
@@ -207,9 +229,22 @@ const apply = async (buffer, filename, context) => {
         .input('name', sql.Char(40), item.name).input('rut', sql.Int, person.rut).input('dv', sql.Char(1), person.dv).input('email', sql.Char(50), item.email)
         .input('active', sql.Bit, item.active);
       await request.query(existing.recordset[0]
-        ? 'UPDATE SSP06MACasinosPlanta SET CASINom=@name,CASIRut=@rut,CASIDV=@dv,CASIEmail=@email,CASIActivo=@active WHERE GECODEMP=@empCod AND CASICod=@id'
+        ? 'UPDATE SSP06MACasinosPlanta SET CASINom=@name,CASIEmail=@email,CASIActivo=@active WHERE GECODEMP=@empCod AND CASICod=@id'
         : 'INSERT SSP06MACasinosPlanta(GECODEMP,CASICod,CASICodigoExterno,CASINom,CASIDV,CASIRut,CASIEmail,CASIActivo) VALUES(@empCod,@id,@external,@name,@dv,@rut,@email,@active)');
-      casinoIds.set(item.externalCode.toLowerCase(), Number(id));
+      casinoIds.set(code, Number(id));
+    }
+    for (const item of analysis.data.casinos) {
+      const person = await upsertCasinoUser(transaction, item, identity.empCod, identity.login);
+      const id = casinoIds.get(item.externalCode.toLowerCase());
+      const assigned = await new sql.Request(transaction).input('empCod', sql.Int, identity.empCod).input('login', sql.Char(10), person.login)
+        .query('SELECT CASICod id FROM SSP06MACasinoUsuario WITH (UPDLOCK,HOLDLOCK) WHERE GECODEMP=@empCod AND UsuLogin=@login');
+      if (assigned.recordset[0] && Number(assigned.recordset[0].id) !== id) {
+        throw new SecurityError(400, 'CASINO_USER_ALREADY_ASSIGNED', `El RUT ${item.userRut} ya administra otro casino de la empresa.`);
+      }
+      if (assigned.recordset[0]) continue;
+      await new sql.Request(transaction).input('empCod', sql.Int, identity.empCod).input('id', sql.Decimal(10, 0), id)
+        .input('login', sql.Char(10), person.login).query(`
+          INSERT SSP06MACasinoUsuario(GECODEMP,CASICod,UsuLogin) VALUES(@empCod,@id,@login);`);
     }
     for (const item of analysis.data.destinations) await upsertSimple(transaction, configs.destination, item, identity.empCod);
     for (const item of analysis.data.motives) await upsertSimple(transaction, configs.motive, item, identity.empCod);

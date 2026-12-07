@@ -14,7 +14,7 @@ la sesión y cada maestro conserva su programa histórico 55/10.
 
 | Maestro | Tabla y objeto de mantención GeneXus | Cobertura actual y trabajo pendiente |
 | --- | --- | --- |
-| Casinos | `SSP06MACasinosPlanta` · `maeSSP06MACasinosPlanta` | Implementado con 55/10/1: nombre, RUT, dígito verificador y correo. Conserva `CASIRut` para asociar al encargado con su casino. |
+| Casinos | `SSP06MACasinosPlanta` · `maeSSP06MACasinosPlanta` | Implementado con 55/10/1: nombre, RUT, dígito verificador y correo. `CASIRut` conserva el responsable histórico; `SSP06MACasinoUsuario` asocia varios usuarios `CASINO_ADM` a cada casino. |
 | Destinos de pedidos | `SSP06MADestinosPlanta` · `maeSSP06MADestinosPlanta` | Implementado con 55/10/2. La baja se bloquea cuando existen pedidos asociados. |
 | Motivos de pedidos | `SSP06MAMotivoPedidos` · `maeSSP06MAMotivoPedidos` | Implementado con 55/10/3. La baja se bloquea cuando existen pedidos asociados. |
 | Tipos de productos | `SSP06MATPProducto` · `maeSSP06MATPProducto` | Implementado con 55/10/10: nombre, orden y `TPPRAcceso`. La baja se bloquea si contiene productos. |

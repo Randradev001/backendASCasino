@@ -1,9 +1,32 @@
 # Estado actual de ADP Casino
 
+2026-12-07: el centro de cargas conserva la hoja Casinos y admite varias filas por
+`CodigoCasino`, una por usuario `CASINO_ADM`. La plantilla usa `RutUsuarioCasino` y
+`EmailUsuarioCasino` y admite `NombreUsuarioCasino` opcional; también se admiten los
+encabezados antiguos. La importación crea
+la cuenta sin exigir una fila en Solicitantes, conserva la clave inicial de los últimos
+cuatro dígitos del RUT y agrega cada relación a `SSP06MACasinoUsuario`.
+
+2026-12-07: un casino admite varios usuarios activos con rol `CASINO_ADM` mediante
+`SSP06MACasinoUsuario`. El maestro Casinos permite administrar las asociaciones con
+55/10/1; solicitudes, tablero y notificaciones usan esa relación. Cada usuario queda
+vinculado a un casino por empresa. El script
+`database/20261207_casino_usuarios.sql` se aplicó en la base local y migró dos
+asociaciones existentes (6100/1 y 6101/1). Detalle:
+[Usuarios administradores del casino](../migration/casino-usuarios-administradores.md).
+
+2026-12-07: disponible el script
+`database/20261207_eliminar_solicitudes_prueba.sql` para eliminar por empresa y
+período inclusivo solicitudes de prueba con sus registros dependientes. Usa la fecha
+de entrega por defecto y permite seleccionar la fecha de creación. Presenta vista
+previa por defecto y requiere activar explícitamente el borrado; no se ejecutó la
+limpieza al prepararlo. Detalle: [Limpieza de solicitudes de prueba](../migration/casino-limpieza-solicitudes-prueba.md).
+
 2026-12-07: campana de notificaciones reales según solicitante, Casino y administrador,
 con lecturas por usuario, GET `/casino/notificaciones` y POST
 `/casino/notificaciones/:id/leida`. Script `20261207_casino_notificaciones.sql`
 aplicado localmente; worker de avisos cada 15 segundos solo para pedidos sin aceptar.
+La campana React quedó conectada a la API y consulta cada 15 segundos con la pestaña visible.
 Detalle: [Notificaciones](../migration/casino-notificaciones.md).
 
 2026-12-07: Ver solicitudes incorpora filtros `from`/`to` inclusivos por fecha de
@@ -238,7 +261,7 @@ El menú dinámico autorizado agrega:
 - Un borrador propio puede recuperarse, editarse y guardarse nuevamente desde el
   dashboard personal; empresa, propietario, productos y precios se revalidan en backend.
 - El historial de pedidos muestra «Modificar» para los pedidos en estado 0 cuando el usuario tiene 55/1/1. La acción abre el borrador en `/casino/pedidos/nuevo?borrador=<numero>`; los endpoints existentes vuelven a comprobar empresa, estado y propietario (o 55/1/90).
-- El Casino de la sesión se resuelve por `USUARIOS.UsuRut = SSP06MACasinosPlanta.CASIRut`.
+- El Casino de la sesión se resuelve por `SSP06MACasinoUsuario` y exige `CASINO_ADM` activo.
   Con 55/1/10 puede aprobar 1 → 2 confirmando fecha/hora o rechazar 1 → 5 con comentario.
 - Un pedido en preparación puede entregarse 2 → 3. El backend usa la hora del servidor
   y clasifica la diferencia como a tiempo, anticipada o tarde.

@@ -32,13 +32,18 @@ const loadCasinoContext = async (executor, session) => {
       FROM USUARIOS U
       INNER JOIN SEGUSUEMP UE
         ON UE.GECODEMP=U.GECODEMP AND UE.GECODEMP=@empCod AND RTRIM(UE.UsuLogin)=RTRIM(U.UsuLogin) AND UE.UsuEstado=1
+      INNER JOIN SSP06MACasinoUsuario CU
+        ON CU.GECODEMP=UE.GECODEMP AND CU.UsuLogin=UE.UsuLogin
       INNER JOIN SSP06MACasinosPlanta C
-        ON C.GECODEMP=UE.GECODEMP AND C.CASIRut=U.UsuRut
-      WHERE RTRIM(U.UsuLogin)=@login;
+        ON C.GECODEMP=CU.GECODEMP AND C.CASICod=CU.CASICod AND C.CASIActivo=1
+      INNER JOIN URolesPorUser R
+        ON R.GECODEMP=UE.GECODEMP AND R.UsuLogin=UE.UsuLogin AND RTRIM(R.ROLCod)='CASINO_ADM'
+      WHERE RTRIM(U.UsuLogin)=@login
+      ORDER BY C.CASICod;
     `);
   const row = result.recordset[0];
   if (!row) {
-    throw new SecurityError(409, 'CASINO_NOT_LINKED', 'El usuario no esta asociado al RUT de un casino de la empresa autenticada.');
+    throw new SecurityError(409, 'CASINO_NOT_LINKED', 'El usuario no esta asociado a un casino activo con rol CASINO_ADM en la empresa autenticada.');
   }
   return { id: numeric(row.CASICod), name: clean(row.CASINom), rut: numeric(row.UsuRut) };
 };

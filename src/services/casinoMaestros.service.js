@@ -10,8 +10,10 @@ const CONFIG = {
     table: 'SSP06MACasinosPlanta', id: 'CASICod', idType: sql.Decimal(10, 0),
     source: `SELECT M.CASICod id,RTRIM(M.CASICodigoExterno) externalCode,RTRIM(M.CASINom) name,M.CASIRut rut,RTRIM(M.CASIDV) dv,
       RTRIM(M.CASIEmail) email,CONVERT(bit,M.CASIActivo) active,
+      (SELECT COUNT(*) FROM SSP06MACasinoUsuario CU WHERE CU.GECODEMP=M.GECODEMP AND CU.CASICod=M.CASICod) userCount,
       (SELECT COUNT(*) FROM SSP06OPPedidosPlanta P WHERE P.GECODEMP=M.GECODEMP AND P.CASICod=M.CASICod)
-      +(SELECT COUNT(*) FROM SSP06MAProducto P WHERE P.GECODEMP=M.GECODEMP AND P.CASICod=M.CASICod) usageCount
+      +(SELECT COUNT(*) FROM SSP06MAProducto P WHERE P.GECODEMP=M.GECODEMP AND P.CASICod=M.CASICod)
+      +(SELECT COUNT(*) FROM SSP06MACasinoUsuario CU WHERE CU.GECODEMP=M.GECODEMP AND CU.CASICod=M.CASICod) usageCount
       FROM SSP06MACasinosPlanta M WHERE M.GECODEMP=@empCod`,
     search: `(name LIKE @q OR externalCode LIKE @q OR CONVERT(varchar(20),rut) LIKE @q OR email LIKE @q)`, orderBy: 'name,id'
   },
@@ -200,4 +202,68 @@ const options = async (context) => {
   return { casinos: result.recordsets[0] || [], categories: result.recordsets[1] || [] };
 };
 
-module.exports = { list, create, update, remove, options, image };
+const casinoUsers = async (idValue, context) => {
+  const empCod = sessionCompany(context);
+  const id = integer(idValue, 'El casino', { min: 1 });
+  const result = await (await getPool()).request().input('empCod', sql.Int, empCod)
+    .input('id', sql.Decimal(10, 0), id).query(`
+      SELECT CASICod FROM SSP06MACasinosPlanta WHERE GECODEMP=@empCod AND CASICod=@id;
+      SELECT RTRIM(U.UsuLogin) login,RTRIM(U.Usunom) name,RTRIM(U.UsuCorreo) email,M.CASICod assignedCasinoId
+      FROM SEGUSUEMP E
+      JOIN USUARIOS U ON U.GECODEMP=E.GECODEMP AND U.UsuLogin=E.UsuLogin
+      JOIN URolesPorUser R ON R.GECODEMP=E.GECODEMP AND R.UsuLogin=E.UsuLogin AND RTRIM(R.ROLCod)='CASINO_ADM'
+      LEFT JOIN SSP06MACasinoUsuario M ON M.GECODEMP=E.GECODEMP AND M.UsuLogin=E.UsuLogin
+      WHERE E.GECODEMP=@empCod AND E.UsuEstado=1
+      ORDER BY U.Usunom,U.UsuLogin;`);
+  if (!result.recordsets[0]?.length) throw new SecurityError(404, 'MASTER_ROW_NOT_FOUND', 'El casino no existe.');
+  return { casinoId: id, users: (result.recordsets[1] || []).map((row) => ({
+    login: clean(row.login), name: clean(row.name), email: clean(row.email),
+    assignedCasinoId: row.assignedCasinoId === null ? null : numeric(row.assignedCasinoId)
+  })) };
+};
+
+const setCasinoUsers = async (idValue, body, context) => {
+  const empCod = sessionCompany(context);
+  const id = integer(idValue, 'El casino', { min: 1 });
+  if (!Array.isArray(body?.logins) || body.logins.length > 500) {
+    throw new SecurityError(400, 'VALIDATION_ERROR', 'Indique una lista de hasta 500 usuarios.');
+  }
+  const logins = [...new Set(body.logins.map((value) => String(value ?? '').trim().toUpperCase()))];
+  if (logins.some((login) => !login || login.length > 10)) {
+    throw new SecurityError(400, 'VALIDATION_ERROR', 'Hay un login de Casino invalido.');
+  }
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+  try {
+    const current = await new sql.Request(transaction).input('empCod', sql.Int, empCod)
+      .input('id', sql.Decimal(10, 0), id).query(`
+        SELECT CASICod FROM SSP06MACasinosPlanta WITH (UPDLOCK,HOLDLOCK) WHERE GECODEMP=@empCod AND CASICod=@id;
+        SELECT RTRIM(E.UsuLogin) login,M.CASICod assignedCasinoId
+        FROM SEGUSUEMP E
+        JOIN URolesPorUser R ON R.GECODEMP=E.GECODEMP AND R.UsuLogin=E.UsuLogin AND RTRIM(R.ROLCod)='CASINO_ADM'
+        LEFT JOIN SSP06MACasinoUsuario M WITH (UPDLOCK,HOLDLOCK) ON M.GECODEMP=E.GECODEMP AND M.UsuLogin=E.UsuLogin
+        WHERE E.GECODEMP=@empCod AND E.UsuEstado=1;`);
+    if (!current.recordsets[0]?.length) throw new SecurityError(404, 'MASTER_ROW_NOT_FOUND', 'El casino no existe.');
+    const eligible = new Map((current.recordsets[1] || []).map((row) => [clean(row.login).toUpperCase(), row.assignedCasinoId]));
+    for (const login of logins) {
+      if (!eligible.has(login)) throw new SecurityError(400, 'CASINO_USER_INVALID', `El usuario ${login} no esta activo con rol CASINO_ADM en esta empresa.`);
+      const assigned = eligible.get(login);
+      if (assigned !== null && numeric(assigned) !== id) throw new SecurityError(409, 'CASINO_USER_ASSIGNED', `El usuario ${login} ya pertenece a otro casino.`);
+    }
+    await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('id', sql.Decimal(10, 0), id)
+      .query('DELETE FROM SSP06MACasinoUsuario WHERE GECODEMP=@empCod AND CASICod=@id');
+    for (const login of logins) {
+      await new sql.Request(transaction).input('empCod', sql.Int, empCod).input('id', sql.Decimal(10, 0), id)
+        .input('login', sql.Char(10), login)
+        .query('INSERT SSP06MACasinoUsuario(GECODEMP,CASICod,UsuLogin) VALUES(@empCod,@id,@login)');
+    }
+    await transaction.commit();
+    return { casinoId: id, logins };
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+};
+
+module.exports = { list, create, update, remove, options, image, casinoUsers, setCasinoUsers };

@@ -11,8 +11,9 @@ usuario Casino. Ninguna vista acepta empresa, persona o casino desde React.
   por el programa 2/1/1.
 - `/dashboard/mis-pedidos`: pedidos cuyo `PedRutSolicita` corresponde al RUT del
   usuario autenticado; requiere 2/1/2.
-- `/dashboard/casino`: pedidos del casino activo cuyo `CASIRut` corresponde al RUT del
-  usuario autenticado; requiere 2/1/3.
+- `/dashboard/casino`: pedidos del casino activo asociado al usuario por
+  `SSP06MACasinoUsuario`, con rol `CASINO_ADM`; requiere 2/1/3. La versión anterior
+  resolvía el casino con `CASIRut` y el RUT del usuario autenticado.
 - El grupo `Navigation` se arma con los programas autorizados del sistema 2, módulo 1,
   conservando su título, el orden y los iconos de los dashboards. Sus
   tres dashboards corresponden a 2/1/1, 2/1/2 y 2/1/3. Los grupos de atajos
