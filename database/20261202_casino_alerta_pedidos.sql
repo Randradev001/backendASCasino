@@ -10,7 +10,7 @@ IF COL_LENGTH('dbo.SSP06OPPedidosPlanta', 'PEDComenAlert') IS NULL
 IF COL_LENGTH('dbo.SSP06OPPedidosPlanta', 'PEDLogAlerta') IS NULL
   ALTER TABLE dbo.SSP06OPPedidosPlanta ADD PEDLogAlerta datetime NULL;
 
-UPDATE dbo.SSP06OPPedidosPlanta SET PEDAlerta=0 WHERE PEDAlerta IS NULL;
+EXEC(N'UPDATE dbo.SSP06OPPedidosPlanta SET PEDAlerta=0 WHERE PEDAlerta IS NULL');
 
 IF NOT EXISTS (
   SELECT 1 FROM sys.default_constraints

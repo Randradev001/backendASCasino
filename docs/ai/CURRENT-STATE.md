@@ -1,5 +1,36 @@
 # Estado actual de ADP Casino
 
+2026-12-07: campana de notificaciones reales según solicitante, Casino y administrador,
+con lecturas por usuario, GET `/casino/notificaciones` y POST
+`/casino/notificaciones/:id/leida`. Script `20261207_casino_notificaciones.sql`
+aplicado localmente; worker de avisos cada 15 segundos solo para pedidos sin aceptar.
+Detalle: [Notificaciones](../migration/casino-notificaciones.md).
+
+2026-12-07: Ver solicitudes incorpora filtros `from`/`to` inclusivos por fecha de
+entrega en GET `/casino/solicitudes`; inicialmente ayer y mañana en frontend.
+Admite límites abiertos y aplica el rango a filas y totales, con permiso 55/1/10.
+
+2026-12-07: el historial permite anular individualmente pedidos en estados 0, 1 y 2
+mediante POST `/casino/bi/pedidos/:numero/anular`, con el mismo permiso y alcance
+personal/administrativo del historial. Estados 3, 4 y 5 responden 409.
+Editar un borrador con otros borradores programados pregunta el alcance antes de guardar.
+
+Regularización local 2026-12-07: `database/20261207_adminfull_menus_local.sql`
+registra los siete programas de Seguridad, tres dashboards y tres accesos directos
+faltantes, con plantillas ADMINFULL en GECODEMP=0. Menú verificado para 17526007
+en empresas 1 y 6100; no se copiaron permisos al usuario.
+
+## Programación de pedidos (2026-12-07)
+
+La solicitud permite seleccionar fechas adicionales sin límite funcional y copiar el
+pedido completo con PDF. `PEDProgramacion` vincula las copias; editar permite aplicar
+los cambios solo al origen o a los demás borradores, conservando sus fechas.
+POST/PUT de pedidos aceptan `additionalDates`, `replicateChanges` y `sendAfterSave`;
+guardado y envío del lote son transaccionales. Requiere el script
+`database/20261207_casino_programacion.sql`. Detalle en
+[Programación de pedidos](../migration/casino-programacion-pedidos.md).
+Script aplicado en BDADP_CASINO local el 2026-12-07; columna UUID verificada (16 bytes).
+
 Última verificación técnica local: 2026-12-02.
 Los datos y validaciones funcionales históricos conservan su fecha 2026-10-16.
 

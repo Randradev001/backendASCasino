@@ -12,6 +12,8 @@ const { hasPermission } = require('../src/middleware/securityAuthorization');
 test('normaliza el listado operacional sin aceptar empresa ni casino desde pantalla', () => {
   assert.deepEqual(normalizeRequestsQuery({ status: '1', search: '  maria  ', page: '2', pageSize: '25', empCod: 99, casinoId: 7 }), {
     status: 1,
+    from: '',
+    to: '',
     search: 'maria',
     page: 2,
     pageSize: 25,

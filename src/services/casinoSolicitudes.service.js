@@ -82,6 +82,8 @@ const bindList = (request, session, casino, filters) => {
     .input('pageSize', sql.Int, filters.pageSize);
   if (Number.isInteger(filters.status)) request.input('status', sql.SmallInt, filters.status);
   if (filters.search) request.input('search', sql.VarChar(84), `%${filters.search}%`);
+  if (filters.from) request.input('from', sql.VarChar(10), filters.from);
+  if (filters.to) request.input('to', sql.VarChar(10), filters.to);
   return request;
 };
 
@@ -93,6 +95,8 @@ const getRequests = async (query, context) => {
   const where = [
     'P.GECODEMP=@empCod',
     'P.CASICod=@casinoId',
+    filters.from ? 'P.pedfechaEntrega>=CONVERT(datetime,@from,120)' : null,
+    filters.to ? 'P.pedfechaEntrega<DATEADD(day,1,CONVERT(datetime,@to,120))' : null,
     filters.status === 'active' ? null : 'P.PedEstadoIngreso<>0',
     filters.status === 'active' ? '(P.PedEstadoIngreso IN (1,2) OR COALESCE(P.PEDAlerta,0)=1)' : null,
     Number.isInteger(filters.status) ? 'P.PedEstadoIngreso=@status' : null,

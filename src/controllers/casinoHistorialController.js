@@ -45,4 +45,8 @@ const receive = async (req, res) => {
   }
 };
 
-module.exports = { history, detail, alert, receive };
+const cancel = async (req, res) => {
+  try { return res.json(await service.cancelOrder(req.params.numero, historyContext(req))); }
+  catch (error) { return sendError(res, error); }
+};
+module.exports = { history, detail, alert, receive, cancel };

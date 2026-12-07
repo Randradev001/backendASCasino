@@ -1,5 +1,11 @@
 # Control operacional de solicitudes Casino
 
+Desde 2026-12-07, el listado acepta `from` y `to` (YYYY-MM-DD), límites opcionales
+inclusivos por fecha de entrega. Frontend inicia desde ayer hasta mañana, permite
+limpiar cada extremo y aplica cambios automáticamente reiniciando la paginación.
+El mismo rango limita totales y filas, incluso en acciones pendientes con alertas.
+Un rango invertido o fecha inválida responde 400; empresa, casino y permiso no cambian.
+
 ## Propósito
 
 Migrar la primera pantalla de `SSP.PedidosCasinoStatus` para que cada Casino revise las
